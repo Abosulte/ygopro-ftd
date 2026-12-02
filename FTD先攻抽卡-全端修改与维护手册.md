@@ -4,6 +4,26 @@
 
 ---
 
+## 目录
+
+- [〇、交接说明（给接手者的需求与要点）](#〇交接说明给接手者的需求与要点)
+  - [需求（一句话）](#需求一句话)
+  - [需要改动的四个端](#完成这项修改需要改动的四个端)
+  - [三个关键点（踩坑点）](#接手者必须注意的三个关键点踩坑点)
+  - [各端环境变量对照](#各端开启-ftd-的环境变量对照务必区分两个服务端不同)
+  - [本手册的自足性说明](#本手册的自足性说明)
+- [一、原理：FTD 是什么](#一原理ftd-是什么为什么需要改这么多端)
+- [二、补丁核心（三处 C++ 改动，所有端通用）](#二补丁核心三处-c-改动所有端通用)
+- [三、srvpro2 服务器修改](#三srvpro2-服务器修改)
+- [四、srvpro 服务器修改](#四srvpro-服务器修改)
+- [五、本地客户端修改](#五本地客户端修改)
+- [六、上游更新后的维护方法](#六上游更新后的维护方法)
+- [七、附录（A–F：补丁与 build.yml）](#七附录)
+- [八、关键文件索引](#八关键文件索引)
+- [附录：项目说明与文件索引](#附录项目说明与文件索引)
+
+---
+
 ## 〇、交接说明（给接手者的需求与要点）
 
 ### 需求（一句话）
@@ -37,9 +57,9 @@
 
 ### 本手册的自足性说明
 
-- **附录 A/B/C/D 已包含全部补丁内容**（可直接复制使用），不依赖外部文件。
+- **附录 A–F 已包含全部补丁内容**（可直接复制使用），不依赖外部文件。
 - 正文第三节（srvpro2）的 Dockerfile 和第四节（srvpro）的补丁步骤可直接照做。
-- 客户端如需零基础逐步教程，可参考配套文档《客户端ocgcore-FTD补丁-零基础网页操作教程.md》和《ygopro经典客户端-FTD补丁方案.md》（若一并提供）。
+- 客户端如需零基础逐步教程，可参考配套文档《[FTD]客户端在线编译教程.md》和《ygopro经典客户端-FTD补丁方案.md》（若一并提供）。
 
 ---
 
@@ -1330,11 +1350,124 @@ jobs:
 
 | 文件                                        | 用途                            |
 | ----------------------------------------- | ----------------------------- |
-| `FTD先攻抽卡-全端修改与维护手册.md`                    | **本手册（主文档，自足）**               |
+| `[FTD]全端修改与维护手册.md`                    | **本手册（主文档，自足）**               |
 | `FTD落地-选型与操作指南.md`                        | 服务端选型（srvpro2 vs srvpro）与整体方案 |
 | `srvpro2-先攻抽卡(FTD)-源码核验与实施方案.md`          | srvpro2 源码核验细节                |
 | `srvpro-先攻抽卡(FTD)-方案.md`                  | srvpro 方案细节                   |
 | `客户端ocgcore-先攻抽卡FTD补丁-通用方案.md`            | 客户端补丁通用方案                     |
-| `客户端ocgcore-FTD补丁-零基础网页操作教程.md`           | MDPro3 零基础编译教程                |
-| `客户端ocgcore-FTD补丁-GitHubActions免费编译手册.md` | GitHub Actions 免费编译手册         |
+| `[FTD]客户端在线编译教程.md`           | MDPro3 零基础编译教程                |
+| `[FTD]客户端在线编译教程.md` | GitHub Actions 免费编译手册         |
 | `ygopro经典客户端-FTD补丁方案.md`                  | ygopro 客户端方案                  |
+
+---
+
+## 附录：项目说明与文件索引
+
+> 本附录原为独立 README（`[FTD]项目说明.md`），作为项目索引与状态说明并入本手册，便于单文件查阅。
+
+### 这是什么
+
+FTD 补丁让游戏王对战各端支持「**先攻第一回合也抽卡**」（起手 6 张，而非标准 OCG 规则的 5 张）。本质是给 ocgcore 引擎加一个 `0x200` 选项位，并让服务端 / 客户端各端识别。
+
+### 文件说明
+
+| 文件                               | 说明                                       |
+| -------------------------------- | ---------------------------------------- |
+| `[FTD]全端修改与维护手册.md`           | **主文档**（单文件自足，含全部补丁内容和完整 build.yml）      |
+| `ocgcore-ftd-0x200.patch`        | ocgcore 通用三处补丁（所有端共用）                    |
+| `srvpro2-ftd-0x200.patch`        | srvpro2 的 `calculate-duel-options.ts` 补丁 |
+| `srvpro-ocgcore-ftd-0x200.patch` | srvpro 的 ocgcore 三处补丁                    |
+| `srvpro-ygopro-ftd-0x200.patch`  | srvpro 的 ygopro 主程序补丁                    |
+| `ygopro-build.yml`               | ygopro 客户端改好的完整 build.yml                |
+
+> 注：上述补丁文件与 build.yml 的具体内容和正文位置，亦可参见本手册「八、关键文件索引」。
+
+### 各端支持状态
+
+| 端                                      | 状态             |
+| -------------------------------------- | -------------- |
+| srvpro2 服务器                            | ✅ 已测试可用        |
+| ygopro / ygopro2 / MDPro3（Windows 客户端） | ✅ 已测试可用        |
+| srvpro 服务器                             | ⚠️ 有方案，**未测试** |
+| 安卓版（YGOMobile / MDPro3 安卓）             | ⚠️ 有方案，**未测试** |
+
+### 快速开始
+
+1. 打开主文档 `[FTD]全端修改与维护手册.md`
+2. 按要改的端跳到对应章节：
+   - **srvpro2 服务器** → 第三章
+   - **srvpro 服务器** → 第四章
+   - **客户端**（MDPro3 / ygopro / ygopro2）→ 第五章
+   - **安卓版** → 5.5 节
+3. 补丁文件和 build.yml 都已放在本仓库，可直接 `git apply` 使用
+
+### 关键提醒
+
+- **服务端和客户端的 ocgcore 必须打同一份补丁**，否则录像重放对不上（客户端报错/数据错乱）
+- **两个服务端的环境变量不同**：srvpro2 用 `FIRST_TURN_DRAW=1`，srvpro 用 `YGO_FIRST_TURN_DRAW=1`（多了 `YGO_` 前缀）
+- **srvpro2 的 wasm 必须用 Docker 编译，锁定 emscripten 3.1.6**（Debian bookworm 仓库版）。这是 srvpro2 内置 wasm 的版本，本机直接编译（emscripten 版本不对）会导致 ABI 不匹配、对局初始化崩溃，**这是最容易踩的坑**。具体 Dockerfile 见本手册第三章 3.2 节
+
+### 上游更新后的维护
+
+上游项目（ocgcore / ygopro / 客户端）更新后，补丁可能失效。维护方法见本手册**第六章**（含重新定位补丁的 grep 命令）。
+
+### 说明
+
+本仓库内容由 AI 协助生成，其中服务端 srvpro2 与 Windows 客户端（ygopro / ygopro2 / MDPro3）已经过实测，其余端为源码核验后的方案、待实测。
+
+
+---
+
+## 九、现行维护结构（2026-12-02 起）
+
+> 本章记录 2026-12-02 的结构调整。与此前「手工改 build.yml / 覆盖式补丁 / 单一分支」的做法冲突时，**以本章为准**。
+> 仓库级总入口：<https://github.com/Abosulte/ygopro-ftd>（文档与补丁归档，不承担构建）。
+
+### 9.1 为什么改结构
+
+旧做法是把 FTD 补丁直接写进 `master` 的 `build.yml`，结果是 fork 与上游分叉，每次 Sync fork 都冲突，还得手工 merge rebuild。
+现在统一为 **`master` 干净对齐上游 + `ftd` 分支单独出包**：上游更新只动 `master`，补丁永远留在 `ftd`，两者 merge 零冲突。
+
+### 9.2 三个构建仓库与产物
+
+| 端 | 仓库 | master | ftd 分支 | 默认分支 | 产物 |
+|---|---|---|---|---|---|
+| ygopro 客户端（Fluorohydride 系） | `Abosulte/ygopro` | 对齐 Fluorohydride/ygopro（11-26，b3301c9） | `build-ftd.yml`（在 ocgcore fetch 后插 FTD step） | `ftd` | `YGOPro-<matrix.name>` |
+| ocgcore / ygopro2 内核（Fluorohydride 系） | `Abosulte/ygopro-core` | 对齐 Fluorohydride/ygopro-core（5b97f8c） | `build-ftd.yml`（Apply FTD patch step） | `ftd` | `ocgcore-windows` / `ocgcore-linux` |
+| MDPro3 内核（nanahira 系） | `Abosulte/ygopro-core-nanahira` | 对齐 purerosefallen/ygopro-core（db8450d），`sync-master.yml` 每日 04:00 北京时间自动同步 | master + 三处补丁（85701c0） | `ftd` | `ocgcore-windows-ftd` |
+
+- 三个仓库的 `build-ftd.yml` 都只在 `push`/`pull_request` 到 `ftd` 时触发；`master` 上的 `build.yml` 是上游原版，不含 FTD。
+- **内核路线不可混用**：MDPro3 必须 nanahira 系（35 导出，含 14 个私有扩展）；ygopro2 必须 Fluorohydride 系（21 导出）。导出表数量是硬判据。
+- 2026-12-02 实测成功的 Actions run：ygopro `46807500536`（17 个 job 全过）、ygopro-core `46807486245`、nanahira `46804349338`。日志均含 `FTD patch applied OK`。
+
+### 9.3 上游更新后的标准流程
+
+```bash
+# 1) master 追上游：真 fork 用网页 Sync fork；nanahira 仓库等 sync-master 自动跑或手动触发 workflow_dispatch
+# 2) 本地把 master 合进 ftd
+git fetch origin
+git checkout ftd
+git merge origin/master
+git push origin ftd
+# 三处补丁所在行（common.h 的 DUEL_* 定义尾部、field.cpp:get_draw_count、processor.cpp:process_turn case 2）
+# 上游长期未改，正常零冲突；若真冲突，只保留 ftd 侧的三处补丁即可。
+```
+
+push 后到 Actions 确认 `FTD patch applied OK`，再下载 artifact。
+
+### 9.4 产物落地与命名约定
+
+| 端 | 落地名 | 注意事项 |
+|---|---|---|
+| ygopro | `YGOPro-先攻抽卡.exe` | **不覆盖原版 `YGOPro.exe`**，两者共存；过期的旧补丁版归档到 `_work/backup-exe-*` |
+| ygopro2 | `ocgcore.dll.Fluorohydride先攻抽卡-YYYYMMDD` | 21 导出，完整覆盖 ygopro2 原版导出集 |
+| MDPro3 | `ocgcore.dll.nanahira先攻抽卡-YYYYMMDD` | 35 导出；用 `switch_core.py` 切换，切完跑 `verify-build.cmd -Path <目录>`，退出码 0 才算交付完成 |
+
+哈希不同的正常原因：编译时间戳与 PDB 路径变化；判据是**大小、导出数、导出集合**一致。
+
+### 9.5 已知风险与禁忌
+
+- nanahira 系掷币走 `gen_bits`（N 枚只抽 1 个随机数），服务端为官方内核时含 ≥2 枚掷币的录像可能在第 366 个响应 `MSG_RETRY`。使用者已确认接受。
+- 不要试图只替换一部分 Addressables 来修光效（那是另一个问题）：catalog 记录的是（包 + pathID），不同步会全屏纯色 + `referenced script is missing`。
+- `Abosulte/ygopro-core-koishi` 已退役，现行线是 `ygopro-core-nanahira`；本机 token 无 `delete_repo`，需在 GitHub 网页手动删除。
+- 本仓库的 `ygopro-build.yml` 是 10-17 的历史文件，勿再用于构建。
