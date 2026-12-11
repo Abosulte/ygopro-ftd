@@ -20,6 +20,14 @@ curl -fLSs --retry 3 "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-$arch
 echo "$sum  $build/node.tar.xz" | sha256sum -c -
 mkdir "$build/node"
 tar -xJf "$build/node.tar.xz" --strip-components=1 -C "$build/node"
+# Ubuntu 24.04 ships an older compiler than the Angelus build uses.
+source /etc/os-release
+if [[ $ID == ubuntu && $VERSION_ID == 24.04 ]]; then
+  checkout https://github.com/emscripten-core/emsdk.git 3.1.69 "$build/emsdk"
+  "$build/emsdk/emsdk" install 3.1.69
+  "$build/emsdk/emsdk" activate 3.1.69
+  source "$build/emsdk/emsdk_env.sh"
+fi
 export PATH="$build/node/bin:$PATH"
 checkout https://github.com/premake/premake-core.git v5.0.0 "$build/premake"
 (cd "$build/premake" && ./Bootstrap.sh)
