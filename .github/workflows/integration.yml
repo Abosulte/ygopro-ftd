@@ -12,6 +12,8 @@ jobs:
         run: |
           read -r host_ip _ <<< "$(hostname -I)"
           bash deploy.sh
+          docker compose config --format json | python3 -c 'import json, sys; ports = json.load(sys.stdin)["services"]["srvpro2"]["ports"]; assert not next(p for p in ports if p["target"] == 7922).get("host_ip")'
+          API_BIND=127.0.0.1 docker compose config --format json | python3 -c 'import json, sys; ports = json.load(sys.stdin)["services"]["srvpro2"]["ports"]; assert next(p for p in ports if p["target"] == 7922)["host_ip"] == "127.0.0.1"'
           api_port=$(sed -n 's/^API_PORT=//p' .env)
           curl -sS --max-time 10 -o /dev/null "http://$host_ip:$api_port/"
       - run: bash verify.sh

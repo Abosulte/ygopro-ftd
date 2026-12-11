@@ -47,9 +47,7 @@ services:
     ports:
       - "${GAME_PORT}:7911"
       - "${WS_PORT}:7912"
-      - target: 7922
-        published: "${API_PORT}"
-        host_ip: "${API_BIND:-}"
+      - "${API_BIND:+${API_BIND}:}${API_PORT}:7922"
     volumes:
       - data:/usr/src/app/data
     environment:
