@@ -34,10 +34,12 @@ def choose(start, owned, reserved, fixed=False):
             if port == owned:
                 return port
             try:
-                with socket.socket(socket.AF_INET6 if socket.has_ipv6 else socket.AF_INET) as sock:
-                    if socket.has_ipv6:
-                        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-                    sock.bind(("", port))
+                with socket.socket(socket.AF_INET) as probe:
+                    probe.bind(("", port))
+                if socket.has_ipv6:
+                    with socket.socket(socket.AF_INET6) as probe:
+                        probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                        probe.bind(("::", port))
                 return port
             except OSError:
                 continue

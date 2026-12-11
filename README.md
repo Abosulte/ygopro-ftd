@@ -29,7 +29,7 @@ bash verify.sh
 
 ## 验收和运维
 
-`bash verify.sh` 使用镜像中编译后的房间解析器检查密码与录像位，再在正在运行的 Angelus 创建独立测试对局，按第一回合到主要阶段前的抽卡消息核对抽卡数。客户端联调时在普通与 FTD 房各打到首回合，使用原玩家名、房间密码和同一卡组断线重进，核对手牌、回合和剩余时间。比赛检查第二局，双打检查四个座位，结束后用支持 FTD 的客户端回放。重连沿用 srvpro2，服务重建前应等对局结束。
+`bash verify.sh` 使用镜像中编译后的房间解析器检查密码与录像位，再在正在运行的 Angelus 创建独立测试对局，按第一回合到主要阶段前的抽卡消息核对抽卡数。TCP 验收脚本还会分别在两类房间开局、断开当前玩家连接、用原卡组重进，检查恢复后的双方手牌数与操作请求，并投降结束。默认重连时限 180 秒，普通身份按同一 IP 和玩家名识别，有 vpass 时使用相应身份键。客户端联调时在普通与 FTD 房各打到首回合，使用原玩家名、房间密码和同一卡组断线重进，核对手牌、回合和剩余时间。比赛检查第二局，双打检查四个座位，结束后用支持 FTD 的客户端回放。重连沿用 srvpro2，服务重建前应等对局结束。
 
 ```bash
 docker compose ps
@@ -46,3 +46,7 @@ upstream.lock 固定 srvpro2、Angelus、nanahira 内核、脚本、基础游戏
 srvpro2 的房间解析器注册 FTD，开局 registry 把每房开关传给 Angelus。Angelus 将开关映射为内核选项 0x200；YRP 写同一选项。开局数据也随上游 startBody 保存。内核的抽卡数计算和回合处理同时识别该位。此结构跟随 Angelus 官方 Dockerfile 的编译器、Lua 和 WASM 包装器版本。
 
 [官方 srvpro2](https://code.moenext.com/nanahira/srvpro2) · [Angelus](https://code.moenext.com/nanahira/ygoangelus) · [内核](https://code.moenext.com/nanahira/ygopro-core) · [408 卡库](https://github.com/Abosulte/ygopro-scripts/tree/408) · [TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) · [旧版服务器及客户端补丁归档](https://github.com/Abosulte/ygopro-ftd/tree/d217d38e5e2a17365af3774d7741db2d1badc3bd)
+
+## 客户端产物
+
+三个仓库的默认 ftd 分支都只保留 Build FTD 工作流。每六小时检查上游，发现变更后自动同步并构建；也支持手动重建。[经典客户端](https://github.com/Abosulte/ygopro/actions/workflows/build-ftd.yml)、[标准内核](https://github.com/Abosulte/ygopro-core/actions/workflows/build-ftd.yml)、[nanahira 内核](https://github.com/Abosulte/ygopro-core-nanahira/actions/workflows/build-ftd.yml)。合服使用 nanahira 内核，精确回放还需要同版脚本和卡库。
