@@ -23,9 +23,11 @@ bash deploy.sh
 bash verify.sh
 ```
 
-首次构建会从源码编译 WASM。部署结束打印 TCP、WebSocket 和本机 API 端口。默认 TCP 4088，WS 从 7912、API 从 7922 向两侧选空闲端口。Angelus、PostgreSQL、WindBot 走 Compose 内网。首次与旧服并行验收可执行 `GAME_PORT=14088 bash deploy.sh`，切换时执行 `GAME_PORT=4088 bash deploy.sh`。端口由旧服占用时部署会报错，请等旧房结束再切换。已有旧服与代理的停止、切流及数据迁移由服主安排。
+首次构建会从源码编译 WASM。部署结束打印 TCP、WebSocket 和 API 端口。默认 TCP 4088，WS 从 7912、API 从 7922 向两侧选空闲端口。Angelus、PostgreSQL、WindBot 走 Compose 内网。首次与旧服并行验收可执行 `GAME_PORT=14088 bash deploy.sh`，切换时执行 `GAME_PORT=4088 bash deploy.sh`。端口由旧服占用时部署会报错，请等旧房结束再切换。已有旧服与代理的停止、切流及数据迁移由服主安排。
 
 `expansions/` 指向本次成功部署的资源快照，包含 TTT-MIX 的完整 script 目录和 lflist.conf。每次部署同步 main，记录资源提交于 `.state/build-*/ttt`。基础 cards.cdb 来自 408 分支的 408.cdb，基础禁限表来自同一提交，基础脚本来自 Angelus 官方脚本库。上游用 expansions 读取扩展。服务配置见 compose.yaml，可在 srvpro2 的 environment 加入上游配置。数据库密码保存在权限受限的 .env，持久数据使用 Compose 命名卷。
+
+API 默认监听回环地址。WS 和 API 仍分别从 7912、7922 开始，遇到占用依次试上一个、下一个端口，例如 7923、7921。部署或启动后查看实际的 `API_PORT`，外部查人数页面需要直连时，在服务器运行 `API_BIND=<服务器网卡IPv4> bash deploy.sh`，原生安装则以同样的变量运行 `bash native/run.sh`，或在 systemd 服务设置 `Environment=API_BIND=<服务器网卡IPv4>`。将页面指向可达的服务器地址和实际 API 端口，并确保防火墙允许该页面的访问来源。Compose 会保存显式绑定地址，设置 `API_BIND=127.0.0.1` 可恢复本机访问。已有 Compose 实例需重新部署以应用新的端口映射。
 
 ## Linux 原生源码部署
 
@@ -53,7 +55,7 @@ bash native/run.sh
 
 `deploy-source.sh` 复用 Compose 的源码提交和补丁，并校验 Node 26.15.0 与 Lua 5.4.9 下载包。源码、编译中间文件及产物都在 `.native/release-*/`，`.native/current` 在完整构建后指向新版本。可通过 `JOBS=2 bash deploy-source.sh` 限制内核并行编译数。项目根目录的 `expansions/` 指向当前 408 实际读取的 TTT-MIX 脚本和禁限表。
 
-启动器在前台运行并输出实际端口。TCP 默认 4088，WS、API、Angelus 和 WindBot 分别从 7912、7922、3001 和 2399 附近选空闲端口。API、Angelus、WindBot 只监听本机；PostgreSQL 使用独立的 Unix socket 目录和操作系统账户身份认证。首轮并行测试可运行 `GAME_PORT=14088 bash native/run.sh`。按 Ctrl+C 会结束该实例的四个子进程。另开终端验证实际对局和重连：
+启动器在前台运行并输出实际端口。TCP 默认 4088，WS、API、Angelus 和 WindBot 分别从 7912、7922、3001 和 2399 附近选空闲端口。API 默认监听回环地址。Angelus 和 WindBot 只监听本机。PostgreSQL 使用独立的 Unix socket 目录和操作系统账户身份认证。首轮并行测试可运行 `GAME_PORT=14088 bash native/run.sh`。按 Ctrl+C 会结束该实例的四个子进程。另开终端验证实际对局和重连：
 
 ```bash
 cd ygopro-ftd
