@@ -13,3 +13,19 @@ jobs:
       - if: failure()
         run: |
           if test -f .env; then docker compose logs --tail 80; elif test -f .env.next; then docker compose --env-file .env.next logs --tail 80; fi
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and exercise a clean Debian native installation
+        run: |
+          docker run --rm -v "$PWD:/checkout:ro" debian:trixie-slim bash -ec '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends git ca-certificates curl python3 build-essential emscripten uuid-dev libssl-dev xz-utils unzip util-linux mono-devel postgresql postgresql-client libpq-dev
+            useradd -m gamer
+            cp -r /checkout /home/gamer/ygopro-ftd
+            chown -R gamer:gamer /home/gamer/ygopro-ftd
+            runuser -u gamer -- bash /home/gamer/ygopro-ftd/native/ci.sh
+          '

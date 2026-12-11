@@ -50,3 +50,5 @@ srvpro2 的房间解析器注册 FTD，开局 registry 把每房开关传给 Ang
 ## 客户端产物
 
 三个仓库的默认 ftd 分支都只保留 Build FTD 工作流。每六小时检查上游，发现变更后自动同步并构建；也支持手动重建。[经典客户端](https://github.com/Abosulte/ygopro/actions/workflows/build-ftd.yml)、[标准内核](https://github.com/Abosulte/ygopro-core/actions/workflows/build-ftd.yml)、[nanahira 内核](https://github.com/Abosulte/ygopro-core-nanahira/actions/workflows/build-ftd.yml)。合服使用 nanahira 内核，精确回放还需要同版脚本和卡库。
+
+完整的无 Docker 源码构建、systemd 开机启动、升级与回退见 [Linux 原生源码部署](SOURCE-DEPLOY.md)。

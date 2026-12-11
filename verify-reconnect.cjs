@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const net = require('node:net');
 const P = require('ygopro-msg-encode');
 const Deck = require('ygopro-deck-encode').default;
-const { PacketReader } = require('/tmp/ftd-packet-reader.cjs');
+const { PacketReader } = require(process.env.FTD_PACKET_READER || '/tmp/ftd-packet-reader.cjs');
 
 async function play(ftd) {
   const id = Math.random().toString(36).slice(2, 8);
@@ -15,7 +15,7 @@ async function play(ftd) {
   try {
     await new Promise((resolve, reject) => {
       function join(seat, reconnecting = false) {
-        const conn = net.connect(7911, '127.0.0.1');
+        const conn = net.connect(Number(process.env.FTD_TEST_GAME_PORT || 7911), '127.0.0.1');
         sockets.add(conn);
         const send = packet => conn.write(packet.toFullPayload());
         conn.on('error', reject);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 for (const [rule, tag, ftd, expected] of [
   [5,false,false,0], [5,false,true,1], [5,true,true,1], [1,false,false,1],
 ]) {
-  const client = await connect('ws://127.0.0.1:3001/duel');
+  const client = await connect('ws://127.0.0.1:' + (process.env.FTD_TEST_ANGELUS_PORT || 3001) + '/duel');
   try {
     const packet = startPacket(tag).setRegistry({ftd_first_turn_draw: ftd ? '1' : '0'});
     packet.duelRule = rule;
