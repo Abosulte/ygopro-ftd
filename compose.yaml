@@ -1,0 +1,61 @@
+name: ygopro-ftd
+services:
+  angelus:
+    build:
+      context: ${BUILD_DIR}/angelus
+      args:
+        OCGCORE_REF: ${CORE}
+        SCRIPT_REF: ${SCRIPT}
+        YGOPRO_REF: ${YGOPRO}
+    restart: unless-stopped
+    volumes:
+      - ${BUILD_DIR}/cards/408.cdb:/app/ygopro/cards.cdb:ro
+      - ${BUILD_DIR}/cards/lflist.conf:/app/ygopro/lflist.conf:ro
+      - ${BUILD_DIR}/expansions:/app/ygopro/expansions:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/readyz').then(r=>process.exit(+!r.ok)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 60
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: srvpro
+      POSTGRES_DB: srvpro2
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+  windbot:
+    image: git-registry.moenext.com/nanahira/windbot:latest
+    restart: unless-stopped
+  srvpro2:
+    build: ${BUILD_DIR}/srvpro2
+    restart: unless-stopped
+    depends_on:
+      angelus:
+        condition: service_healthy
+      postgres:
+        condition: service_started
+      windbot:
+        condition: service_started
+    ports:
+      - "${GAME_PORT}:7911"
+      - "${WS_PORT}:7912"
+      - "127.0.0.1:${API_PORT}:7922"
+    volumes:
+      - data:/usr/src/app/data
+    environment:
+      ANGELUS_ENDPOINT: http://angelus:3001
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: srvpro
+      DB_NAME: srvpro2
+      DB_PASS: ${DB_PASS}
+      ENABLE_RECONNECT: "1"
+      ENABLE_MENU: "1"
+      ENABLE_WINDBOT: "1"
+      WINDBOT_ENDPOINT: ws://windbot:2399
+volumes:
+  postgres:
+  data:

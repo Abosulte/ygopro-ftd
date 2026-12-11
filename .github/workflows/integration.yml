@@ -1,0 +1,15 @@
+name: 408 deployment
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash deploy.sh
+      - run: bash verify.sh
+      - if: failure()
+        run: |
+          if test -f .env; then docker compose logs --tail 80; elif test -f .env.next; then docker compose --env-file .env.next logs --tail 80; fi
