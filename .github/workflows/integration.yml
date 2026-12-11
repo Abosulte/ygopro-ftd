@@ -11,7 +11,7 @@ jobs:
       - name: Deploy with API on the test host network
         run: |
           read -r host_ip _ <<< "$(hostname -I)"
-          API_BIND="$host_ip" bash deploy.sh
+          bash deploy.sh
           api_port=$(sed -n 's/^API_PORT=//p' .env)
           curl -sS --max-time 10 -o /dev/null "http://$host_ip:$api_port/"
       - run: bash verify.sh

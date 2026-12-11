@@ -14,7 +14,7 @@ cat upstream.lock >> .env.next
 # Retain an explicit bind address across redeployments unless overridden.
 previous_bind=
 if [[ -f .env ]]; then previous_bind=$(sed -n 's/^API_BIND=//p' .env); fi
-printf 'API_BIND=%s\n' "${API_BIND:-${previous_bind:-127.0.0.1}}" >> .env.next
+printf 'API_BIND=%s\n' "${API_BIND-${previous_bind}}" >> .env.next
 docker compose --env-file .env.next build
 docker compose --env-file .env.next up -d --wait
 mv .env.next .env

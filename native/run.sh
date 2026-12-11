@@ -52,7 +52,8 @@ pids+=($!)
 curl -fsS --retry 60 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$ANGELUS_PORT/readyz"
 (
   cd "$build/srvpro2"
-  export PORT="$GAME_PORT" WS_PORT API_PORT API_HOST="${API_BIND:-127.0.0.1}"
+  export PORT="$GAME_PORT" WS_PORT API_PORT
+  if [[ -n ${API_BIND:-} ]]; then export API_HOST="$API_BIND"; fi
   export ANGELUS_ENDPOINT="http://127.0.0.1:$ANGELUS_PORT" WINDBOT_ENDPOINT="ws://127.0.0.1:$WINDBOT_PORT"
   export DB_HOST="$socket_dir" DB_PORT=5432 DB_NAME=postgres DB_USER="$(id -un)"
   export ENABLE_RECONNECT=1 ENABLE_WINDBOT=1 ENABLE_MENU=1
