@@ -4,12 +4,19 @@ checkout() {
     shift 3
     git init -q "$dir"
     git -C "$dir" remote add origin "$url"
+    local fetch_args=(--depth 1)
     if (( $# )); then
         git -C "$dir" sparse-checkout set --no-cone "$@"
-        git -C "$dir" fetch --filter=blob:none --depth 1 origin "$ref"
-    else
-        git -C "$dir" fetch --depth 1 origin "$ref"
+        fetch_args+=(--filter=blob:none)
     fi
+    local attempt
+    for attempt in 1 2 3; do
+        if git -C "$dir" fetch "${fetch_args[@]}" origin "$ref"; then
+            break
+        fi
+        if (( attempt == 3 )); then return 1; fi
+        sleep "$((attempt * 3))"
+    done
     git -C "$dir" checkout -q --detach FETCH_HEAD
 }
 checkout https://code.moenext.com/nanahira/srvpro2.git "$SRVPRO" "$build/srvpro2"

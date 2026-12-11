@@ -39,6 +39,11 @@ services:
         condition: service_started
       windbot:
         condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7922/').then(()=>process.exit(0)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
     ports:
       - "${GAME_PORT}:7911"
       - "${WS_PORT}:7912"
