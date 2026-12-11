@@ -60,6 +60,11 @@ async function play(ftd) {
               send(new P.YGOProCtosSurrender());
             }
           }
+          if (!originalChoice && msg instanceof P.YGOProMsgResponseBase) {
+            const response = msg.defaultResponse();
+            assert(response, msg.constructor.name);
+            send(new P.YGOProCtosResponse().fromPartial({response}));
+          }
           if (reconnecting && msg instanceof P.YGOProMsgWin) resolve();
         });
         conn.on('data', data => {

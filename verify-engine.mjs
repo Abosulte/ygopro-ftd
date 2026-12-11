@@ -12,12 +12,20 @@ for (const [rule, tag, ftd, expected] of [
     for (let i = 0; i < 128 && !main; i++) {
       const result = await client.call(new P.YGOProAngelusProcess());
       assert(result instanceof P.YGOProAngelusProcessResult, result.message);
-      for (const msg of result.decodeMessages()) {
+      const messages = result.decodeMessages();
+      for (const msg of messages) {
         if (msg instanceof P.YGOProMsgNewTurn) turn = true;
         if (turn && msg instanceof P.YGOProMsgDraw) draws += msg.count;
         if (msg instanceof P.YGOProMsgNewPhase && msg.phase === 4) main = true;
       }
-      if (!main) assert.equal(result.status, 0);
+      if (!main && result.status === 1) {
+        const prompt = messages.find(msg => msg instanceof P.YGOProMsgResponseBase);
+        assert(prompt, 'Missing response prompt: ' + messages.map(m => m.constructor.name));
+        const response = prompt.defaultResponse();
+        assert(response, prompt.constructor.name);
+        await client.call(new P.YGOProAngelusResponse().fromPartial({response}));
+      }
+      assert.notEqual(result.status, 2, 'Duel ended before main phase');
     }
     assert(main);
     assert.equal(draws, expected, JSON.stringify({rule,tag,ftd}));
