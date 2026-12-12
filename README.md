@@ -77,7 +77,7 @@ bash verify.sh
 | `API_BIND` | 127.0.0.1 | 管理接口默认仅供本机和本机反代使用 |
 | `JOBS` | 4 | 编译并行度 |
 
-并行验收时三个端口都要避开旧服。部署脚本仅在新容器健康后更新 `.state/mycard.env`。切换失败时尝试恢复原镜像和端口；自动恢复失败时保留 `.state/mycard.env.next` 供排查。本版端口固定，冲突时需指定空闲端口。新 Compose 项目名为 `ygopro-ftd-mycard`，单独使用 `state` 命名卷。
+并行验收时三个端口都要避开旧服。部署脚本仅在新容器健康后更新 `.state/mycard.env`。切换失败时尝试恢复原镜像和端口；自动恢复失败时保留 `.state/mycard.env.next` 供排查。如果已有容器但环境文件丢失，部署会在构建或修改容器前停止。用 `docker compose ps -a` 和 `docker inspect <容器 ID>` 核对实际镜像与端口后恢复该文件。本版端口固定，冲突时需指定空闲端口。新 Compose 项目名为 `ygopro-ftd-mycard`，单独使用 `state` 命名卷。
 
 ```bash
 GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 JOBS=2 bash deploy.sh
@@ -147,7 +147,7 @@ journalctl --user -u ygopro-ftd-mycard -f
 
 [本次原生验收记录](docs/validation.md)列出了测试环境、样例录像的预期结果和仍需在目标环境验证的项目。
 
-初始配置来自 [config/default.json](config/default.json)。首次启动随机生成 `admin` 密码。升级启动时补齐配置中缺失的默认键，保留已有键值。需要采用某个已有键的新默认值时，可先删除该键再重启。管理接口使用 srvpro 原有 `/api/getrooms`、`/api/message` 等路径，认证参数为 `username` 与 `pass`。密码会出现在查询串中，建议通过本机、SSH 隧道或受保护的反代访问，避免记录敏感查询串。认证和牌局历史不沿用旧 srvpro2 数据库。
+初始配置来自 [config/default.json](config/default.json)。首次启动随机生成 `admin` 密码。升级启动时补齐配置中缺失的默认键，保留已有键值。默认模板缺失时，已有实例可用保存的配置启动，并跳过补齐。需要采用某个已有键的新默认值时，可先删除该键再重启。管理接口使用 srvpro 原有 `/api/getrooms`、`/api/message` 等路径，认证参数为 `username` 与 `pass`。密码会出现在查询串中，建议通过本机、SSH 隧道或受保护的反代访问，避免记录敏感查询串。认证和牌局历史不沿用旧 srvpro2 数据库。
 
 | 数据 | Docker 容器内 | 原生部署 |
 | --- | --- | --- |
@@ -167,7 +167,7 @@ cat .native/mycard/config/admin_user.json
 
 默认将完整 YRP 文件持久化。对于独立录像，启动时及每小时检查本版生成的 `ftd-local-*.yrp`，默认保留最近 30 天且最多 5000 份。`modules.local_replay_retention.max_days` 与 `max_files` 可分别设为 0 以停用该项限制。旧文件、错误诊断录像、赛事和数据库录像由管理员单独保存。比赛仍在结束后向玩家发送各局录像。启用上游云录像、对局日志检索及赛事后台时需按 [srvpro 上游](https://github.com/mycard/srvpro) 另配 MySQL、相应模块和管理员权限。当前部署不自动迁移旧数据库或开启公网后台。
 
-内置 WindBot 默认监听回环地址。若单独部署 WindBot，可传入 `ServerBind=<私网地址>` 和 `ServerPort=<端口>`，并设置 srvpro 的 `modules.windbot.spawn=false`、`server_ip`、`port` 及 WindBot 能连接的 `my_ip`。通过私网和防火墙限制该接口的访问范围。
+内置 WindBot 默认监听回环地址。若单独部署 WindBot，可传入 `ServerBind=<私网地址>` 和 `ServerPort=<端口>`，并设置 srvpro 的 `modules.windbot.spawn=false`、`server_ip`、`port` 及 WindBot 能连接的 `my_ip`。`WINDBOT_PORT` 仅用于本地启动的机器人。远程端口由 `modules.windbot.port` 管理。通过私网和防火墙限制该接口的访问范围。
 
 ## 升级和回退
 
@@ -187,7 +187,7 @@ FTD_IMAGE=ygopro-ftd-mycard:previous "${dc[@]}" up -d --no-build --wait
 bash verify.sh
 ```
 
-**原生** 每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理。记录旧目录，停服备份 `.native/mycard/`，切换时重启服务。回退可执行以下命令。
+**原生** 每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理，强制终止遗留的半成品会在下一次成功发布后回收。发布后的清理失败只报提醒。记录旧目录，停服备份 `.native/mycard/`，切换时重启服务。回退可执行以下命令。
 
 ```bash
 # 升级前记录

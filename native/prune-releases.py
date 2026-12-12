@@ -1,4 +1,4 @@
-"""Prune completed releases while deploy-source holds the state lock."""
+"""Prune releases while deploy-source holds both the build and state locks."""
 import re
 import shutil
 import sys
@@ -14,10 +14,11 @@ if (root / "previous").is_file():
 
 releases = [
     p for p in root.iterdir() if not p.is_symlink() and p.is_dir()
-    and re.fullmatch(r"release-[A-Za-z0-9]{8}", p.name) and (p / "upstream.lock").is_file()
+    and re.fullmatch(r"release-[A-Za-z0-9]{8}", p.name)
 ]
-releases.sort(key=lambda p: (p / "upstream.lock").stat().st_mtime_ns, reverse=True)
-protected.update(releases[:keep])
+completed = [p for p in releases if (p / "upstream.lock").is_file()]
+completed.sort(key=lambda p: (p / "upstream.lock").stat().st_mtime_ns, reverse=True)
+protected.update(completed[:keep])
 for release in releases:
     if release not in protected:
         shutil.rmtree(release)

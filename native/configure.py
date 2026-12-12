@@ -2,6 +2,7 @@
 import json
 import os
 import secrets
+import sys
 from pathlib import Path
 
 
@@ -28,21 +29,32 @@ os.umask(0o077)
 for directory in ("config", "logs", "replays", "decks"):
     Path(directory).mkdir(exist_ok=True)
 path = Path("config/config.json")
-defaults = read("408.json")
+template = Path("408.json")
 cfg = read(path) if path.exists() else {}
-add_missing(cfg, defaults)
-modules = cfg["modules"]
+if template.exists():
+    add_missing(cfg, read(template))
+elif not path.exists():
+    raise SystemExit("首次启动需要 408.json 或已有的 config/config.json")
+else:
+    print("未找到 408.json，沿用已有配置，跳过合服默认值补齐。", file=sys.stderr)
+
+modules = cfg.setdefault("modules", {})
+windbot = modules.setdefault("windbot", {})
 ports = {key: int(os.getenv(key, default)) for key, default in
-         (("GAME_PORT", 4088), ("API_PORT", 7922), ("WS_PORT", 7912), ("WINDBOT_PORT", 2399))}
+         (("GAME_PORT", 4088), ("API_PORT", 7922), ("WS_PORT", 7912))}
+if windbot.get("spawn"):
+    ports["WINDBOT_PORT"] = int(os.getenv("WINDBOT_PORT", "2399"))
+elif "WINDBOT_PORT" in os.environ:
+    print("未启动本地 WindBot，WINDBOT_PORT 不生效；远程端口由 modules.windbot.port 配置。",
+          file=sys.stderr)
 if len(set(ports.values())) != len(ports) or not all(0 < p < 65536 for p in ports.values()):
     raise SystemExit("端口必须互不重复，取值 1..65535")
 cfg["port"] = ports["GAME_PORT"]
 cfg["bind"] = os.environ.get("GAME_BIND", "::")
-modules["http"].update(port=ports["API_PORT"], bind=os.getenv("API_BIND", "127.0.0.1"))
-modules["neos"]["port"] = ports["WS_PORT"]
-# Leave explicitly configured remote WindBot endpoints intact.
-if modules["windbot"].get("spawn"):
-    modules["windbot"]["port"] = ports["WINDBOT_PORT"]
+modules.setdefault("http", {}).update(port=ports["API_PORT"], bind=os.getenv("API_BIND", "127.0.0.1"))
+modules.setdefault("neos", {})["port"] = ports["WS_PORT"]
+if "WINDBOT_PORT" in ports:
+    windbot["port"] = ports["WINDBOT_PORT"]
 write(path, cfg)
 
 admin = Path("config/admin_user.json")

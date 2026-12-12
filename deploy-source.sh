@@ -22,5 +22,7 @@ ln -s ../mycard "$release/state"
 ln -s "$release" "$release/next"
 mv -Tf "$release/next" .native/current
 trap - EXIT INT TERM
-python3 native/prune-releases.py .native "$keep" "$old"
+if ! python3 native/prune-releases.py .native "$keep" "$old"; then
+    echo '新版本已发布，清理旧版本失败，请检查 .native 权限和磁盘。' >&2
+fi
 printf '构建已通过，版本目录 %s\n用 bash native/run.sh 启动。\n' "$release"

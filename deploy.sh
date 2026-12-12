@@ -23,8 +23,6 @@ for port in "$GAME_PORT" "$WS_PORT" "$API_PORT"; do
     [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -lt 65536 ]] || { echo "无效端口 $port" >&2; exit 1; }
 done
 [[ $API_BIND =~ ^[0-9.]+$ && $FTD_IMAGE =~ ^[a-zA-Z0-9._:/-]+$ ]] || exit 1
-printf '%s\n' "GAME_PORT=$GAME_PORT" "WS_PORT=$WS_PORT" "API_PORT=$API_PORT" \
-    "API_BIND=$API_BIND" "FTD_IMAGE=$FTD_IMAGE" > "$envfile.next"
 # An exported port or tag must not override the snapshot used to roll back.
 compose_with() (
     local config=$1
@@ -38,6 +36,10 @@ old_container=$(compose_with "$old_config" ps -a -q srvpro)
 old_image=''
 old_running=false
 if [[ -n $old_container ]]; then
+    if [[ ! -f $envfile ]]; then
+        echo "已有 srvpro 容器但缺少 $envfile。请先按原镜像和实际端口恢复环境文件，再部署。" >&2
+        exit 1
+    fi
     old_image=$(docker inspect --format '{{.Image}}' "$old_container")
     old_running=$(docker inspect --format '{{.State.Running}}' "$old_container")
 fi
@@ -75,6 +77,8 @@ rollback() {
 trap rollback EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+printf '%s\n' "GAME_PORT=$GAME_PORT" "WS_PORT=$WS_PORT" "API_PORT=$API_PORT" \
+    "API_BIND=$API_BIND" "FTD_IMAGE=$FTD_IMAGE" > "$envfile.next"
 compose_with "$envfile.next" build srvpro
 switched=true
 compose_with "$envfile.next" up -d --no-build --wait srvpro

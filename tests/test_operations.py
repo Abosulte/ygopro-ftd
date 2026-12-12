@@ -27,7 +27,11 @@ class OperationsTest(unittest.TestCase):
             "reconnect": {"wait_time": 60000},
         }}))
         shutil.copyfile(ROOT / "config/default.json", self.root / "408.json")
-        subprocess.run([sys.executable, ROOT / "native/configure.py"], cwd=self.root, check=True)
+        process = subprocess.run([sys.executable, ROOT / "native/configure.py"], cwd=self.root,
+                                 check=True, capture_output=True, encoding="utf8",
+                                 env={**os.environ, "PYTHONIOENCODING": "utf-8", "WINDBOT_PORT": "invalid"})
+        self.assertIn("WINDBOT_PORT", process.stderr)
+        self.assertNotIn("WINDBOT_PORT", process.stdout)
         modules = json.loads(saved.read_text(encoding="utf8"))["modules"]
         self.assertFalse(modules["save_replays"])
         self.assertEqual(modules["local_replay_retention"]["max_days"], 30)
@@ -35,6 +39,19 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(modules["windbot"]["server_ip"], "10.0.0.8")
         self.assertEqual(modules["reconnect"]["wait_time"], 60000)
         self.assertTrue(modules["reconnect"]["enabled"])
+
+    def test_existing_config_starts_without_template(self):
+        config = self.root / "config"
+        config.mkdir()
+        (config / "admin_user.json").write_text("{}")
+        saved = config / "config.json"
+        saved.write_text('{"hostinfo":{"duel_rule":5}}')
+        subprocess.run([sys.executable, ROOT / "native/configure.py"], cwd=self.root, check=True)
+        self.assertEqual(json.loads(saved.read_text(encoding="utf8"))["hostinfo"]["duel_rule"], 5)
+        saved.unlink()
+        result = subprocess.run([sys.executable, ROOT / "native/configure.py"], cwd=self.root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(saved.exists())
 
     @unittest.skipIf(os.name == "nt", "requires POSIX release links")
     def test_preserves_active_rollback_and_recent_releases(self):
@@ -46,13 +63,29 @@ class OperationsTest(unittest.TestCase):
             marker.touch()
             os.utime(marker, (i + 100, i + 100))
             releases.append(release)
+        for name in ("release-orphan01", "release-pending1"):
+            (self.root / name).mkdir()
         (self.root / "previous").write_text(str(releases[0]))
-        (self.root / "running").symlink_to(releases[1], target_is_directory=True)
+        (self.root / "running").symlink_to(self.root / "release-pending1", target_is_directory=True)
         (self.root / "current").symlink_to(releases[6], target_is_directory=True)
         subprocess.run([sys.executable, ROOT / "native/prune-releases.py",
                         self.root, "2", releases[2]], check=True)
         self.assertEqual({p for p in releases if p.exists()},
-                         {releases[i] for i in (0, 1, 2, 5, 6)})
+                         {releases[i] for i in (0, 2, 5, 6)})
+        self.assertFalse((self.root / "release-orphan01").exists())
+        self.assertTrue((self.root / "release-pending1").is_dir())
+
+    @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
+    def test_prune_failure_keeps_successful_publication(self):
+        shutil.copyfile(ROOT / "deploy-source.sh", self.root / "deploy-source.sh")
+        native = self.root / "native"
+        native.mkdir()
+        (native / "build.sh").write_text('touch "$2/upstream.lock"\n')
+        (native / "prune-releases.py").write_text('raise SystemExit(42)\n')
+        result = subprocess.run(["bash", "deploy-source.sh"], cwd=self.root,
+                                check=True, capture_output=True, text=True)
+        self.assertTrue((self.root / ".native/current/upstream.lock").is_file())
+        self.assertIn("清理旧版本失败", result.stderr)
 
     @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
     def test_docker_failed_switch_restores_old_image_and_ports(self):
@@ -93,6 +126,29 @@ esac
         self.assertFalse((state / "mycard.env.next").exists())
         self.assertEqual((self.root / "docker.log").read_text().splitlines(), [
             "up GAME_PORT=24088", "restore sha256:old previous:local", "up GAME_PORT=14088",
+        ])
+
+    @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
+    def test_missing_env_leaves_existing_container_untouched(self):
+        shutil.copyfile(ROOT / "deploy.sh", self.root / "deploy.sh")
+        docker = self.root / "docker"
+        docker.write_text("""#!/usr/bin/env bash
+echo "$*" >> docker.log
+case $2 in
+  version) exit 0 ;;
+  --env-file) [[ $4 == ps ]] || exit 99; echo old-container ;;
+  *) exit 99 ;;
+esac
+""")
+        docker.chmod(0o755)
+        result = subprocess.run(["bash", "deploy.sh"], cwd=self.root, env={
+            **os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+        }, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("mycard.env", result.stderr)
+        self.assertFalse((self.root / ".state/mycard.env.next").exists())
+        self.assertEqual((self.root / "docker.log").read_text().splitlines(), [
+            "compose version", "compose --env-file /dev/null ps -a -q srvpro",
         ])
 
 
