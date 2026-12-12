@@ -108,10 +108,7 @@ static void replay(const char* file, unsigned expected, int draws, int draw_coun
     require(params.duel_flag == expected && params.start_hand == 5 &&
             params.draw_count == draw_count, "wrong YRP options or starting hand");
     auto duel = create_duel_v2(header.seed_sequence);
-    const bool zones_disabled = params.duel_flag & DUEL_OPTION_DISABLE_EXTRA_MONSTER_ZONES;
-    if (zones_disabled)
-        require(preload_script(duel, "./script/special.lua") && !errors,
-                "cannot load Extra Monster Zone rule");
+    const bool zones_disabled = params.duel_flag & DUEL_DISABLE_EXTRA_MONSTER_ZONES;
     for (int p = 0; p < 2; ++p)
         set_player_info(duel, p, params.start_lp, params.start_hand, params.draw_count);
     for (int i = 0; i < (tag ? 4 : 2); ++i) {

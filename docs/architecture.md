@@ -31,7 +31,7 @@
 
 **兼容边界**　使用 FTD 的客户端及其回放内核必须理解 `0x200`。经典客户端的 `ReplayMode::StartDuel` 将录像的 `duel_flag` 传给本地内核。可将本项目的 `core.patch` 应用于锁定的 mycard 核心，为客户端重新构建相同版本的核心库，静态链接客户端还需重新链接主程序。客户端需使用相同卡库、脚本及扩展优先顺序。旧版 nanahira 录像仅凭同一位值不能保证跨内核精确复现。本仓库构建服务器和无界面回放检查程序，客户端可执行文件需另行构建。
 
-单打、比赛和双打沿用上游 `preload_script("./script/special.lua")`，由服务器的脚本读取器优先选择 `expansions/script/special.lua`。脚本以 `EFFECT_DISABLE_FIELD` 注册 `0x600060`，屏蔽双方怪兽区序号 5 和 6。服务端为每小局的开局选项及 YRP2 写入 `0x400`。[客户端回放补丁](../patches/client-replay.patch) 据此加载同一扩展脚本，未带该位的历史录像保持原流程。TCP 测试检查区域禁用消息，重放测试直接检查内核区域状态。
+单打、比赛和双打将 `0x400` 传入 `start_duel`，由内核通过调用者的脚本读取器加载 `./expansions/script/special.lua`。脚本以 `EFFECT_DISABLE_FIELD` 注册 `0x600060`，屏蔽双方怪兽区序号 5 和 6。服务端为每小局的开局选项及 YRP2 写入 `0x400`。[客户端回放补丁](../patches/client-replay.patch) 检查资源是否存在，回放核心负责加载。独立 DLL 或 SO 也能识别该位，前提是宿主保留完整决斗选项并可读此路径。未带该位的录像保持原流程。TCP 测试检查区域禁用消息，重放测试直接检查内核区域状态。
 
 ## 资源和版本
 

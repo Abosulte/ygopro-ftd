@@ -2,11 +2,12 @@ diff --git a/common.h b/common.h
 index 75f09aa..705ad88 100644
 --- a/common.h
 +++ b/common.h
-@@ -424,6 +424,7 @@ inline bool check_playerid(int32_t playerid) {
+@@ -424,6 +424,8 @@ inline bool check_playerid(int32_t playerid) {
  #define DUEL_SIMPLE_AI			0x40
  #define DUEL_RETURN_DECK_TOP	0x80
  #define DUEL_REVEAL_DECK_SEQ	0x100
 +#define DUEL_FIRST_TURN_DRAW	0x200
++#define DUEL_DISABLE_EXTRA_MONSTER_ZONES 0x400
  
  //Activity
  #define ACTIVITY_SUMMON			1
@@ -47,3 +48,19 @@ index f350e9c..9a22b74 100644
  		}
  		add_process(PROCESSOR_PHASE_EVENT, 0, 0, 0, PHASE_DRAW, 0);
  		return FALSE;
+--- a/ocgapi.cpp
++++ b/ocgapi.cpp
+@@ -81,6 +81,13 @@
+ 	uint16_t duel_rule = options >> 16;
+ 	uint16_t duel_options = options & 0xffff;
+ 	pd->game_field->core.duel_options |= duel_options;
++	if ((duel_options & DUEL_DISABLE_EXTRA_MONSTER_ZONES)
++	    && !preload_script(pduel, "./expansions/script/special.lua")) {
++		interpreter::sprintf(pd->strbuffer, "%s", "0x400 requires expansions/script/special.lua");
++		handle_message(pd, 1);
++		pd->write_buffer8(MSG_RETRY);
++		return;
++	}
+ 	if (duel_rule >= 1 && duel_rule <= CURRENT_RULE)
+ 		pd->game_field->core.duel_rule = duel_rule;
+ 	else if(options & DUEL_OBSOLETE_RULING)		//provide backward compatibility with replay

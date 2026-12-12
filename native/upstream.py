@@ -137,9 +137,11 @@ def fetch(work):
         git(repo, "apply", patch)
         print(f"Applied {key}.patch to {locks[key.upper()]}")
     definitions = (server / "ocgcore/common.h").read_text()
-    bits = re.findall(r"^#define\s+(DUEL_\w+)\s+0x0*200\b", definitions, re.M)
-    if bits != ["DUEL_FIRST_TURN_DRAW"]:
-        raise ValueError(f"Review conflicting duel flags: {bits}")
+    for bit, expected in (("200", "DUEL_FIRST_TURN_DRAW"),
+                          ("400", "DUEL_DISABLE_EXTRA_MONSTER_ZONES")):
+        names = re.findall(rf"^#define\s+(DUEL_\w+)\s+0x0*{bit}\b", definitions, re.M)
+        if names != [expected]:
+            raise ValueError(f"Review conflicting duel flag 0x{bit}: {names}")
 
 
 if __name__ == "__main__":
