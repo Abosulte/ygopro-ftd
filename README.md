@@ -27,6 +27,19 @@
 
 卡片能否使用由所选禁限表、卡片发行范围和组卡规则共同判定。`LF` 只选表，沿用 srvpro 的其他房规。上游允许指定 `NC` 跳过卡组检查、`NF` 关闭禁限表，AI 房也有自己的规则。公开约战请约定完整密码，正式赛事需限制可用房规。
 
+## 开源项目与致谢
+
+| 上游项目 | 在本项目中的用途 |
+| --- | --- |
+| [mycard/srvpro](https://code.moenext.com/mycard/srvpro) | 房间管理、断线重连、观战、录像及管理接口 |
+| [mycard/ygopro（server 分支）](https://code.moenext.com/mycard/ygopro/-/tree/server) | 原生决斗进程及其配套的全卡库、原版禁限表 |
+| [mycard/ygopro-core](https://github.com/mycard/ygopro-core) | 原生决斗内核，本项目在此加入首回合抽卡选项 |
+| [mycard/ygopro-scripts](https://github.com/mycard/ygopro-scripts) | 与决斗内核配套的基础卡片脚本 |
+| [MasterYuten/ygo_TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) | 安装在 `expansions/` 下的扩展脚本与禁限表 |
+| [mycard/WindBot](https://code.moenext.com/mycard/windbot) | AI 对手与默认的 Chaos408 牌组 |
+
+上述组件的提交版本记录在 [upstream.lock](upstream.lock)。构建还直接使用 [Node.js](https://nodejs.org/) 运行 srvpro、[Lua](https://www.lua.org/) 执行卡片脚本，以及 [Mono](https://www.mono-project.com/) 编译和运行 WindBot。
+
 ## Docker 一键部署
 
 在 Linux 上将源码包解压到新目录。若已经在本版本仓库根目录，直接执行最后两行。
