@@ -1,43 +1,39 @@
-name: 408 deployment
-on: [push, workflow_dispatch]
+name: 408 integration
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  integration:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v6
-      - name: Deploy with API on the test host network
-        run: |
-          read -r host_ip _ <<< "$(hostname -I)"
-          bash deploy.sh
-          docker compose config --format json | python3 -c 'import json, sys; ports = json.load(sys.stdin)["services"]["srvpro2"]["ports"]; assert not next(p for p in ports if p["target"] == 7922).get("host_ip")'
-          API_BIND=127.0.0.1 docker compose config --format json | python3 -c 'import json, sys; ports = json.load(sys.stdin)["services"]["srvpro2"]["ports"]; assert next(p for p in ports if p["target"] == 7922)["host_ip"] == "127.0.0.1"'
-          api_port=$(sed -n 's/^API_PORT=//p' .env)
-          curl -sS --max-time 10 -o /dev/null "http://$host_ip:$api_port/"
-      - run: bash verify.sh
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_updates.py
+      - run: GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 bash deploy.sh
+      - run: |
+          curl -sS --max-time 10 -o /dev/null http://127.0.0.1:17922/
+          python3 -c "import socket; socket.create_connection(('127.0.0.1',14088),5).close()"
+          EXACT_ROOMS=1 bash verify.sh
       - if: failure()
-        run: |
-          if test -f .env; then docker compose logs --tail 80; elif test -f .env.next; then docker compose --env-file .env.next logs --tail 80; fi
+        run: docker compose logs --tail 100
+
   native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        image: ['debian:trixie-slim', 'ubuntu:24.04']
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+        distro: [debian:bookworm-slim, ubuntu:24.04]
     steps:
-      - uses: actions/checkout@v6
-      - name: Build and exercise a clean native installation
-        run: |
-          docker run --rm -v "$PWD:/checkout:ro" '${{ matrix.image }}' bash -ec '
-            export DEBIAN_FRONTEND=noninteractive
-            apt-get update
-            apt-get install -y --no-install-recommends git ca-certificates curl python3 build-essential uuid-dev libssl-dev xz-utils unzip util-linux mono-devel postgresql postgresql-client libpq-dev
-            if grep -q "^ID=debian$" /etc/os-release; then apt-get install -y --no-install-recommends emscripten; fi
-            useradd -m gamer
-            cp -r /checkout /home/gamer/ygopro-ftd
-            chown -R gamer:gamer /home/gamer/ygopro-ftd
-            runuser -u gamer -- bash /home/gamer/ygopro-ftd/native/ci.sh
-          '
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: |
+          docker run --rm -v "$PWD:/src:ro" "${{ matrix.distro }}" bash /src/native/ci.sh

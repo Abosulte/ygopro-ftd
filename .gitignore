@@ -3,3 +3,5 @@
 .env.next
 expansions
 .native/
+__pycache__/
+*.pyc

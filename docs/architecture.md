@@ -1,0 +1,86 @@
+# 实现和维护说明
+
+## 从源项目提取的行为
+
+研究基线为 [Abosulte/ygopro-ftd 的 01f32a9](https://github.com/Abosulte/ygopro-ftd/tree/01f32a9e6976e51e67150d4b4f764c3db7615d72)。该版本的 README、`upstream.lock`、`prepare.sh`、两套部署入口、Compose 配置和三个补丁共同确定了以下行为。
+
+| 原有位置 | 负责的行为 | 本实现 |
+| --- | --- | --- |
+| srvpro2 房规、registry 和录像计算 | 解析一个房间的选项，开局和录像都带上它 | [srvpro.patch](../patches/srvpro.patch) 注册房规，在该房间的本地子进程设置开关 |
+| Angelus Worker | 把开关变成决斗选项，和规则、双打、洗牌选项合并 | [ygopro.patch](../patches/ygopro.patch) 在原生单打及双打开局路径中合并，同一变量写 YRP 和启动内核 |
+| nanahira WASM 内核 | 同时影响抽卡数查询和真正的规则抽卡 | [core.patch](../patches/core.patch) 将规则判断集中到 mycard 原生内核的 `get_draw_count` |
+| WindBot、PostgreSQL 和管理服务 | AI、录像、后台 | mycard WindBot 由 srvpro 启动，srvpro 存储 YRP 文件并提供 HTTP 管理接口。可按上游配置外接 MySQL |
+
+旧方案的 Docker 与原生依赖不同，TTT-MIX 在部署时取分支头。本项目的两个入口都执行 [native/build.sh](../native/build.sh)，使用一个版本锁、同一份源码和同一套验证。原生进程直接运行决斗，不依赖 Angelus、HTTP 决斗代理、WASM 或单独的 PostgreSQL 实例。
+
+## 每房开关和 YRP
+
+1. `Room` 仍用完整名称查找。srvpro 先执行原有模式解析，再调用 `extra_mode_list`。在监听前注册的函数只看上游传入的大写规则串，取第一个井号之前的部分，按 `,` 或 `，` 切分并精确匹配 `FTD`。结果存在房间对象，客户端的 `HostInfo` 布局保持原样。
+2. `global.rawSpawn.call(this, param)` 给每个进程一份环境副本，显式写入 `SRVPRO_ROOM_FTD=1` 或 `0`。父进程环境保持不变，也没有整服开关。原生程序从第 13 个参数起接收用于恢复对局的种子，这些位置全部保留。每个 ygopro 进程只监听回环地址。
+3. `SingleDuel::TPResult` 负责单局和比赛的每一小局，`TagDuel::TPResult` 负责双打。二者在 `last_replay.WriteInt32(opt, false)` 之前按需合并 `DUEL_FIRST_TURN_DRAW`，随后调用 `start_duel(pduel, opt)`。录像与实战不需要分别计算这个位。
+
+| 规则 | 录像中的完整选项 |
+| --- | --- |
+| 普通大师规则 2020 | `0x00050000` |
+| FTD 单打或比赛 | `0x00050200` |
+| FTD 双打 | `0x00050220` |
+| FTD 禁止洗牌 | `0x00050210` |
+| MR1 | `0x00010000` |
+
+高 16 位为大师规则。低位 `0x10` 为禁止洗牌、`0x20` 为双打、`0x200` 为 FTD。内核仅在首回合、当前玩家、MR3 及以上且未开 FTD 时将规则抽卡数置零。回合处理直接使用该查询，继续执行既有的抽卡数效果、跳过抽卡阶段及正常抽卡事件。`DR0` 仍然抽 0 张，MR1 和 MR2 保留原规则。起手逻辑、重连状态和胜负结算没有额外加牌。
+
+**兼容边界**　使用 FTD 的客户端及其回放内核必须理解 `0x200`。经典客户端的 `ReplayMode::StartDuel` 将录像的 `duel_flag` 传给本地内核。可将本项目的 `core.patch` 应用于锁定的 mycard 核心，为客户端重新构建相同版本的核心库，静态链接客户端还需重新链接主程序。客户端需使用相同卡库、脚本及扩展优先顺序。旧版 nanahira 录像仅凭同一位值不能保证跨内核精确复现。本仓库构建服务器和无界面回放检查程序，客户端可执行文件需另行构建。
+
+## 资源和版本
+
+[native/upstream.py](../native/upstream.py) 校验 [upstream.lock](../upstream.lock) 的六个完整提交号。`YGOPRO` 来自 mycard/ygopro 的 `server`，`CORE` 和 `SCRIPT` 必须等于该树中 `ocgcore`、`script` 的 gitlink，仓库 URL 也必须与 `.gitmodules` 相符。直接检出这两个子仓库的指定提交，避免上游 HEAD 漂移。srvpro、WindBot 和 TTT-MIX 分别锁定。镜像站只用于取同一提交，远端不同步时构建失败。
+
+运行目录的资源布局如下。基础部分直接复制锁定版本，扩展部分单独安装，脚本使用散文件。
+
+```text
+srvpro/
+├── ygopro/
+│   ├── ygopro
+│   ├── check-core
+│   ├── cards.cdb                  mycard/ygopro 官方全卡库
+│   ├── lflist.conf                mycard 原表
+│   ├── script/                    mycard/ygopro-scripts
+│   └── expansions/
+│       ├── script/                TTT-MIX/script 原目录
+│       └── lflist.conf            TTT-MIX/lflist.conf 原文件
+└── windbot/
+    ├── WindBot.exe
+    ├── cards.cdb                  同一官方全卡库
+    └── 408.json                   默认使用上游 Chaos408 牌组
+```
+
+`DataManager::ScriptReaderEx` 在基础脚本之前查找 `expansions/script/`。`DeckManager::LoadLFList` 和 srvpro 的 `loadLFList` 都先读扩展表，再读基础表。没有覆盖原始资源、拼接表文件或安装额外 CDB。原表顺序会随上游提交改变，`LF4` 指第一张原表。WindBot 使用 [windbot.patch](../patches/windbot.patch) 将其 HTTP 服务限制在本机，`AI` 的默认抽选限定为 Chaos408，保留上游完整 `bots.json` 供修改配置时使用。
+
+构建阶段按 `[server]/gframe/premake5.lua` 的无 ZIP 服务器源文件清单用 [CMake](../CMakeLists.txt) 编译，Lua 按 C++ 编译。这样不需要渲染和 ZIP 库。编译器和系统库来自发行版，Docker 固定 Debian 镜像摘要，Node 24.22.3 及 Lua 5.4.8 下载包检查 SHA-256，npm 使用 srvpro 提交中的 `package-lock.json`。源码、资源和补丁可以按提交重建。APT 包没有冻结到历史快照，因此不保证二进制逐字节相同。需要精确回退时请保留镜像或整个发布目录。
+
+## 自动跟进上游
+
+[更新工作流](../.github/workflows/update.yml) 在默认分支每六小时检查一次，也可手动触发。仓库需启用 Actions，允许 `GITHUB_TOKEN` 写入内容、创建和管理 PR。若组织禁止机器人开 PR，需要由仓库管理员调整 Actions 权限。工作流不会自动合并或切换生产服务。
+
+- 读取全部上游分支。核心和脚本的独立分支若领先，仅记录差异，等 `server` 更新相应 gitlink 再一起升级。全卡库随该版本更新。
+- 只有锁发生变化时才构建候选版。只读作业重新取源码、应用补丁、编译、执行上游回归和完整 TCP 验收。任一失败均停止，旧 PR 保留。
+- 发布作业重新检出本仓库，只接收并验证候选锁。PR 以默认分支为基准汇总所有待合并版本，提交可审阅的锁差异。上游源码及生成的 JS 在构建时还原，仓库只维护补丁。上游冲突需要人工调整补丁，工作流不会猜测冲突解法。
+- 新 PR 创建成功后，才关闭同仓库、同目标分支、由 `github-actions[bot]` 创建且带指定分支前缀和标记的旧 PR。相同基线和候选锁复用同一 PR。分支在验证期间发生变化会停止发布，防止提出过期版本。人工 PR 保留。
+
+[集成工作流](../.github/workflows/integration.yml) 单独检查 Compose、Debian 12 和 Ubuntu 24.04 源码路径。机器人提 PR 前的构建验收已包含在定时作业中。首次启用建议先手动执行集成工作流，再手动执行更新检查。
+
+```bash
+python3 native/upstream.py --update
+git diff -- upstream.lock
+python3 tests/test_updates.py
+bash deploy.sh && bash verify.sh
+```
+
+手动升级时特别检查下列事项。
+
+1. `common.h` 的选项位是否仍可用，`get_draw_count`、`process_turn`、两处 `TPResult`、录像格式及 `rawSpawn` 签名是否变化。脚本会拒绝 gitlink 错配、补丁冲突和重复定义的 `0x200`。
+2. 比较上游服务器构建清单和本项目 CMake，检查协议版本、Lua ABI 和客户端配套。对比官方卡库新卡号与 TTT-MIX 禁限表。禁限表按黑名单工作，新卡尚未列入时可能可用，审核者应等卡库和禁限表同步再合并。
+3. [资源检查](../native/resources.py) 核对 SQLite、三段表顺序、表内卡号、扩展卡号和 AI 卡组。[原生检查](../tests/check-core.cpp) 跳过衍生物及无需效果脚本的卡，用上游异画规则查找脚本并逐张执行初始化，另取同名但内容不同的一份脚本确认扩展优先。初始化通过无法覆盖每张卡在所有局面的效果。
+4. [TCP 验收](../tests/rooms.cjs) 取实际对局的 YRP2，调用无界面检查程序解压录像，按种子、选项和卡组顺序恢复，重放输入。投降局重放到最后一条输入后的待操作点，牌库耗尽局重放到 `MSG_WIN`。人工还应在目标图形客户端验证回放和时钟显示。
+
+安装、并行试跑、备份和版本回退步骤见 [README](../README.md)。

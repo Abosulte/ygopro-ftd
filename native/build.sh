@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Shared by the Docker builder and deploy-source.sh. Both paths are new directories.
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+work=$1
+out=$2
+app=$out/srvpro
+mkdir -p "$work" "$out/bin" "$app/ygopro" "$app/windbot"
+python3 "$root/native/upstream.py" --fetch "$work"
+
+download() {
+    curl -fsSL --retry 4 --retry-delay 3 "$1" -o "$work/$2"
+    (cd "$work" && echo "$3  $2" | sha256sum -c -)
+}
+case $(uname -m) in
+  x86_64) arch=x64; sum=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb ;;
+  aarch64) arch=arm64; sum=6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c ;;
+  *) echo '需要 Linux x86_64 或 aarch64' >&2; exit 1 ;;
+esac
+download "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-$arch.tar.xz" node.tar.xz "$sum"
+tar -xJf "$work/node.tar.xz" -C "$work"
+export PATH="$work/node-v24.22.3-linux-$arch/bin:$PATH"
+cp "$(command -v node)" "$out/bin/"
+download https://www.lua.org/ftp/lua-5.4.8.tar.gz lua.tgz 4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
+tar -xzf "$work/lua.tgz" -C "$work"
+cmake -S "$root" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
+    -DYGOPRO="$work/ygopro" -DLUA="$work/lua-5.4.8"
+cmake --build "$work/build" --parallel "${JOBS:-4}"
+cp "$work/build/ygopro" "$work/build/check-core" "$app/ygopro/"
+(
+    cd "$work/windbot"
+    xbuild WindBot.csproj /p:Configuration=Release /p:TargetFrameworkVersion=v4.8 /p:OutDir="$app/windbot/"
+    test -s "$app/windbot/WindBot.exe"
+)
+python3 "$root/native/resources.py" "$work" "$app"
+(cd "$app/ygopro" && ./check-core)
+(
+    cd "$work/srvpro"
+    npm ci --include=dev --ignore-scripts --no-fund --no-audit
+    ./node_modules/.bin/coffee -c ygopro-server.coffee
+    node --check ygopro-server.js
+    node --test ./*.test.js
+    # Keep upstream's production lock. Do not re-resolve the dependency tree.
+    cp package.json package-lock.json "$app/"
+    cp ./*.js "$app/"
+    cp -a data data-manager msg-polyfill "$app/"
+    cd "$app"
+    npm ci --omit=dev --ignore-scripts --no-fund --no-audit
+)
+cp "$root/config/default.json" "$app/408.json"
+cp "$root/native/configure.py" "$root/tests/rooms.cjs" "$app/"
+cp "$root/native/start.sh" "$root/native/check.sh" "$root/upstream.lock" "$out/"
+for dir in config logs replays decks; do
+    ln -s "../state/$dir" "$app/$dir"
+done
+mkdir -p "$app/plugins"
+printf 'Built %s\n' "$out"

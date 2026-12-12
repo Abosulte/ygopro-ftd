@@ -1,0 +1,68 @@
+diff --git a/gframe/config.h b/gframe/config.h
+index 80ac40e..2caf312 100644
+--- a/gframe/config.h
++++ b/gframe/config.h
+@@ -2,6 +2,7 @@
+ #define YGOPRO_CONFIG_H
+ 
+ #include <cstdio>
++#include <cstdlib>
+ #include "bufferio.h"
+ #include "../ocgcore/common.h"
+ 
+@@ -28,4 +29,11 @@ inline T myclamp(T v, T lo, T hi) {
+ 
+ constexpr uint16_t PRO_VERSION = 0x1362;
+ 
++#ifdef YGOPRO_SERVER_MODE
++inline unsigned int room_duel_options() {
++	const char* ftd = std::getenv("SRVPRO_ROOM_FTD");
++	return ftd && ftd[0] == '1' && !ftd[1] ? DUEL_FIRST_TURN_DRAW : 0;
++}
++#endif
++
+ #endif // YGOPRO_CONFIG_H
+diff --git a/gframe/game.cpp b/gframe/game.cpp
+index 3124952..75d2bbf 100644
+--- a/gframe/game.cpp
++++ b/gframe/game.cpp
+@@ -116,10 +116,8 @@ void Game::MainServerLoop() {
+ 	LoadExpansions();
+ #ifdef SERVER_PRO2_SUPPORT
+ 	dataManager.IrrFileSystem->addFileArchive("data/script.zip", true, false, irr::io::EFAT_ZIP);
+-	constexpr unsigned int listen_ip = INADDR_LOOPBACK;
+-#else
+-	constexpr unsigned int listen_ip = INADDR_ANY;
+ #endif
++	constexpr unsigned int listen_ip = INADDR_LOOPBACK;
+ 
+ 	if(!NetServer::StartServer(server_port, listen_ip, &server_port, false)) {
+ 		printf("0\n");
+diff --git a/gframe/single_duel.cpp b/gframe/single_duel.cpp
+index f0118ba..b2a4f29 100644
+--- a/gframe/single_duel.cpp
++++ b/gframe/single_duel.cpp
+@@ -588,6 +588,9 @@ void SingleDuel::TPResult(DuelPlayer* dp, unsigned char tp) {
+ 	preload_script(pduel, "./script/special.lua");
+ #endif
+ 	unsigned int opt = (unsigned int)host_info.duel_rule << 16;
++#ifdef YGOPRO_SERVER_MODE
++	opt |= room_duel_options();
++#endif
+ 	if(host_info.no_shuffle_deck)
+ 		opt |= DUEL_PSEUDO_SHUFFLE;
+ 	last_replay.WriteInt32(host_info.start_lp, false);
+diff --git a/gframe/tag_duel.cpp b/gframe/tag_duel.cpp
+index 5a04373..d30a582 100644
+--- a/gframe/tag_duel.cpp
++++ b/gframe/tag_duel.cpp
+@@ -561,6 +561,9 @@ void TagDuel::TPResult(DuelPlayer* dp, unsigned char tp) {
+ 	set_player_info(pduel, 0, host_info.start_lp, host_info.start_hand, host_info.draw_count);
+ 	set_player_info(pduel, 1, host_info.start_lp, host_info.start_hand, host_info.draw_count);
+ 	unsigned int opt = (unsigned int)host_info.duel_rule << 16;
++#ifdef YGOPRO_SERVER_MODE
++	opt |= room_duel_options();
++#endif
+ 	if(host_info.no_shuffle_deck)
+ 		opt |= DUEL_PSEUDO_SHUFFLE;
+ 	opt |= DUEL_TAG_MODE;

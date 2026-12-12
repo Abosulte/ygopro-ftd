@@ -1,0 +1,53 @@
+name: Check mycard upstream
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: mycard-upstream
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      lock: ${{ steps.validated.outputs.lock }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: check
+        run: |
+          python3 native/upstream.py --update
+          git diff -- upstream.lock
+          if ! git diff --quiet -- upstream.lock; then echo "changed=yes" >> "$GITHUB_OUTPUT"; fi
+      - id: validated
+        if: steps.check.outputs.changed == 'yes'
+        run: |
+          bash deploy.sh
+          EXACT_ROOMS=1 bash verify.sh
+          echo "lock=$(base64 -w0 upstream.lock)" >> "$GITHUB_OUTPUT"
+      - if: failure()
+        run: docker compose logs --tail 100
+
+  propose:
+    needs: candidate
+    if: needs.candidate.outputs.lock != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Publish tested pins and retire superseded bot PRs
+        env:
+          CANDIDATE_LOCK: ${{ needs.candidate.outputs.lock }}
+          BASE: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 native/propose.py

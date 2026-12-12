@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# A unified diff prefixes each context line with a space, including indented C++.
+*.patch whitespace=-space-before-tab,-blank-at-eol

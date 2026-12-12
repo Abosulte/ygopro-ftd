@@ -1,66 +1,26 @@
-name: ygopro-ftd
+name: ygopro-ftd-mycard
 services:
-  angelus:
+  srvpro:
+    image: ${FTD_IMAGE:-ygopro-ftd-mycard:local}
     build:
-      context: ${BUILD_DIR}/angelus
+      context: .
       args:
-        OCGCORE_REF: ${CORE}
-        SCRIPT_REF: ${SCRIPT}
-        YGOPRO_REF: ${YGOPRO}
-    restart: unless-stopped
-    volumes:
-      - ${BUILD_DIR}/cards/408.cdb:/app/ygopro/cards.cdb:ro
-      - ${BUILD_DIR}/cards/lflist.conf:/app/ygopro/lflist.conf:ro
-      - ${BUILD_DIR}/expansions:/app/ygopro/expansions:ro
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/readyz').then(r=>process.exit(+!r.ok)).catch(()=>process.exit(1))"]
-      interval: 5s
-      timeout: 4s
-      retries: 60
-  postgres:
-    image: postgres:17-alpine
+        JOBS: "${JOBS:-4}"
+    init: true
     restart: unless-stopped
     environment:
-      POSTGRES_USER: srvpro
-      POSTGRES_DB: srvpro2
-      POSTGRES_PASSWORD: ${DB_PASS}
+      GAME_BIND: 0.0.0.0
+      API_BIND: 0.0.0.0
+    ports:
+      - "${GAME_PORT:-4088}:4088"
+      - "${WS_PORT:-7912}:7912"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-7922}:7922"
     volumes:
-      - postgres:/var/lib/postgresql/data
-  windbot:
-    image: git-registry.moenext.com/nanahira/windbot:latest
-    restart: unless-stopped
-  srvpro2:
-    build: ${BUILD_DIR}/srvpro2
-    restart: unless-stopped
-    depends_on:
-      angelus:
-        condition: service_healthy
-      postgres:
-        condition: service_started
-      windbot:
-        condition: service_started
+      - state:/opt/408/state
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7922/').then(()=>process.exit(0)).catch(()=>process.exit(1))"]
-      interval: 2s
+      test: ["CMD", "bin/node", "-e", "fetch('http://127.0.0.1:7922/').catch(()=>process.exit(1))"]
+      interval: 3s
       timeout: 4s
       retries: 30
-    ports:
-      - "${GAME_PORT}:7911"
-      - "${WS_PORT}:7912"
-      - "${API_BIND:+${API_BIND}:}${API_PORT}:7922"
-    volumes:
-      - data:/usr/src/app/data
-    environment:
-      ANGELUS_ENDPOINT: http://angelus:3001
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_USER: srvpro
-      DB_NAME: srvpro2
-      DB_PASS: ${DB_PASS}
-      ENABLE_RECONNECT: "1"
-      ENABLE_MENU: "1"
-      ENABLE_WINDBOT: "1"
-      WINDBOT_ENDPOINT: ws://windbot:2399
 volumes:
-  postgres:
-  data:
+  state:

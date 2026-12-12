@@ -1,0 +1,13 @@
+**
+!CMakeLists.txt
+!upstream.lock
+!patches/
+!patches/*.patch
+!native/
+!native/*.py
+!native/*.sh
+!tests/
+!tests/*.cpp
+!tests/*.cjs
+!config/
+!config/default.json

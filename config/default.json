@@ -1,0 +1,21 @@
+{
+  "hostinfo": {
+    "duel_rule": 5,
+    "mode": 0,
+    "rule": 0,
+    "lflist": 0,
+    "start_hand": 5,
+    "draw_count": 1
+  },
+  "modules": {
+    "welcome": "408 · 普通房和 FTD 房共用端口",
+    "dialogues": { "enabled": false, "get": false },
+    "reconnect": { "enabled": true, "wait_time": 180000 },
+    "cloud_replay": { "enabled": false, "enable_halfway_watch": true },
+    "save_replays": true,
+    "replay_delay": true,
+    "windbot": { "enabled": true, "spawn": true, "botlist": "./windbot/408.json" },
+    "http": { "public_roomlist": false, "show_ip": false },
+    "neos": { "enabled": true }
+  }
+}
