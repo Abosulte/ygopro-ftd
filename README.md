@@ -20,13 +20,13 @@
 
 | 下载入口 | 选择的产物 | 适用范围 |
 | --- | --- | --- |
-| [经典 YGOPro 本次构建](https://github.com/Abosulte/ygopro/actions/runs/48998309781) | 对应架构的 `YGOPro-windows-*` 和同次运行的 `ygopro-ftd-replay-resources` | 自带配套 mycard 内核，可回放当前合服的 `0x200`、`0x400` 录像。 |
+| [经典 YGOPro 构建](https://github.com/Abosulte/ygopro/actions/workflows/build-ftd.yml) | 对应架构的 `YGOPro-windows-*` 和同次运行的 `ftd-replay-rule` | 自带配套 mycard 内核。配齐合服卡库和卡片脚本后可回放 `0x200`、`0x400` 录像。 |
 | [mycard 独立核心本次构建](https://github.com/Abosulte/ygopro-core/actions/runs/48998296709) | `ocgcore-windows` 的 x86/x64 DLL，或 `ocgcore-linux` 的 x64 SO，以及 `ftd-replay-rule` | 适用于能动态加载相同 ABI 内核的客户端。核心跟随本合服版本锁；宿主需传入完整录像选项并提供配套资源。 |
 | [nanahira 独立核心本次构建](https://github.com/Abosulte/ygopro-core-nanahira/actions/runs/48998302678) | Windows x64 `ocgcore-windows-ftd` 和 `ftd-replay-rule` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
 
 在 GitHub 登录后，到运行页底部的 **Artifacts** 下载。需要后续版本时，从各仓库的 Actions 选择 **ftd** 分支最近一次成功且有产物的构建。
 
-- **经典 Windows 客户端**。将 EXE 和配套资源包解压到保有界面资源的独立经典客户端目录。检查同目录的 `cards.cdb`、`script/` 和 `expansions/`，并在 `system.conf` 中设置 `prefer_expansion_script = 1`。将录像放到该目录的 `replay/`。
+- **经典 Windows 客户端**。将 EXE 解压到保有界面资源的经典客户端目录。规则包仅含 `special.lua`，将它放到 `expansions/script/`。回放还需同版本的 `cards.cdb`、基础 `script/` 和 TTT-MIX 扩展脚本，可从自己部署的合服资源目录复制。启用 `system.conf` 的 `prefer_expansion_script = 1`，将录像放入 `replay/`。
 - **独立 DLL / SO**。备份原库后，只替换与目标客户端架构及 ABI 相符的文件，将 `ftd-replay-rule` 中的 `special.lua` 放在资源根目录的 `expansions/script/`。宿主需把完整选项传给 `start_duel`，并能通过脚本读取回调读取该路径。带 `0x400` 时核心加载该脚本，缺脚本会报错。
 - **历史录像**。没有相应选项位的录像沿用原规则。用旧录像的原版本卡库、脚本及内核可减少基线差异。原版客户端忽略 `0x400` 时，候选操作可能不同，具体录像可能在受影响的操作处失步。
 
@@ -49,7 +49,7 @@
 
 所有房间均通过 [special.lua](expansions/script/special.lua) 禁用双方视角下的两个共享额外怪兽区域。普通、FTD、比赛和双打使用同一条规则，主怪兽区保留，其他召唤条件仍由当前大师规则和卡片效果决定。构建将脚本安装到 `ygopro/expansions/script/special.lua`，每小局开局时加载一次。规则参考 [408 轮抽服的实现](https://github.com/Abosulte/ygopro-2pick-408/blob/main/port_2pick.py)。
 
-新建 YRP2 通过 `0x400` 标记录像需要这条规则，与 FTD 的 `0x200` 独立。回放时使用新版本的经典客户端与配套录像资源包。内核只在收到 `0x400` 时加载该脚本，因此旧录像继续按原规则解析。
+新建 YRP2 通过 `0x400` 标记录像需要这条规则，与 FTD 的 `0x200` 独立。回放时使用新版本的经典客户端、配套卡库和脚本，并安装同次构建的 `special.lua`。内核只在收到 `0x400` 时加载该脚本，因此旧录像继续按原规则解析。
 
 ## 开源项目与致谢
 
