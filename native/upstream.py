@@ -52,20 +52,19 @@ def checkout(directory, key, rev, *paths):
         raise ValueError(f"Expected empty directory: {directory}")
     git(directory, "init", "-q")
     url = REPOS[key][0]
-    # The server gitlinks and their repositories are also hosted on GitHub.
-    # Keep Moenext authoritative for branch discovery, and fetch identical objects.
-    primary = "https://github.com/mycard/ygopro.git" if key == "YGOPRO" else url
-    git(directory, "remote", "add", "origin", primary)
+    # Branch discovery uses REPOS. Builds prefer GitHub for exact commits.
+    if key == "YGOPRO":
+        mirrors = ["https://github.com/mycard/ygopro.git", url]
+    elif key in ("SRVPRO", "WINDBOT"):
+        mirrors = ["https://github.com/Abosulte/ygopro-ftd.git",
+                   "https://github.com/mycard/" + url.rsplit("/", 1)[1], url]
+    else:
+        mirrors = [url]
+    git(directory, "remote", "add", "origin", mirrors[0])
     flags = []
     if paths:
         git(directory, "sparse-checkout", "set", "--no-cone", *paths)
         flags.append("--filter=blob:none")
-    mirrors = [primary]
-    if key == "YGOPRO":
-        mirrors.append(url)
-    elif key in ("SRVPRO", "WINDBOT"):
-        mirrors += ["https://github.com/mycard/" + url.rsplit("/", 1)[1],
-                    "https://github.com/Abosulte/ygopro-ftd.git"]
     for index, mirror in enumerate(mirrors):
         if index:
             print(f"Retrying the same {key} commit via {mirror}", flush=True)

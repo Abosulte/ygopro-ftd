@@ -33,7 +33,7 @@
 
 ## 资源和版本
 
-[native/upstream.py](../native/upstream.py) 校验 [upstream.lock](../upstream.lock) 的六个完整提交号。`YGOPRO` 来自 mycard/ygopro 的 `server`，`CORE` 和 `SCRIPT` 必须等于该树中 `ocgcore`、`script` 的 gitlink，仓库 URL 也必须与 `.gitmodules` 相符。直接检出这两个子仓库的指定提交，避免上游 HEAD 漂移。srvpro、WindBot 和 TTT-MIX 分别锁定。镜像站只用于取同一提交，远端不同步时构建失败。
+[native/upstream.py](../native/upstream.py) 校验 [upstream.lock](../upstream.lock) 的六个完整提交号。`YGOPRO` 来自 mycard/ygopro 的 `server`，`CORE` 和 `SCRIPT` 必须等于该树中 `ocgcore`、`script` 的 gitlink，仓库 URL 也必须与 `.gitmodules` 相符。直接检出这两个子仓库的指定提交，避免上游 HEAD 漂移。srvpro、WindBot 和 TTT-MIX 分别锁定。构建优先从 GitHub 获取锁定的提交。ygopro 使用 mycard 的 GitHub 镜像，srvpro 和 WindBot 优先使用本仓库的 `upstream-mirror/srvpro` 和 `upstream-mirror/windbot` 所保留的提交，再尝试官方镜像和 Moenext。更新检查仍从 Moenext 查询这三个项目的上游分支。候选提交只有能取回并通过验收才会提交 PR。
 
 运行目录的资源布局如下。基础部分直接复制锁定版本，扩展部分单独安装，脚本使用散文件。
 
