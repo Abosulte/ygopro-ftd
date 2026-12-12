@@ -61,7 +61,7 @@ bash deploy.sh
 bash verify.sh
 ```
 
-主机需要 Linux、Bash、flock、Docker Engine 和支持 `up --wait` 的 Compose v2。构建需访问 Docker Hub、Debian 软件源、GitHub、Moenext、nodejs.org、lua.org 和 npm。构建会编译原生引擎及 WindBot，执行上游测试，并用内核检查卡片脚本初始化。容器以普通用户运行。
+主机需要 Linux、Bash、flock、Docker Engine 和 Compose v2.27.1 或更高版本。镜像构建通过 Linux 主机网络访问 Docker Hub、Debian 软件源、GitHub、Moenext、nodejs.org、lua.org 和 npm，BuildKit 需要允许 `network.host`。构建会编译原生引擎及 WindBot，执行上游测试，并用内核检查卡片脚本初始化。运行容器使用 Compose 网桥和普通用户。
 
 | 项目 | 默认值 | 用途 |
 | --- | --- | --- |
