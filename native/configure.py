@@ -16,11 +16,21 @@ def write(path, obj):
     temp.replace(path)
 
 
+def add_missing(existing, defaults):
+    for key, value in defaults.items():
+        if key not in existing:
+            existing[key] = value
+        elif isinstance(existing[key], dict) and isinstance(value, dict):
+            add_missing(existing[key], value)
+
+
 os.umask(0o077)
 for directory in ("config", "logs", "replays", "decks"):
     Path(directory).mkdir(exist_ok=True)
 path = Path("config/config.json")
-cfg = read(path if path.exists() else "408.json")
+defaults = read("408.json")
+cfg = read(path) if path.exists() else {}
+add_missing(cfg, defaults)
 modules = cfg["modules"]
 ports = {key: int(os.getenv(key, default)) for key, default in
          (("GAME_PORT", 4088), ("API_PORT", 7922), ("WS_PORT", 7912), ("WINDBOT_PORT", 2399))}
@@ -30,7 +40,9 @@ cfg["port"] = ports["GAME_PORT"]
 cfg["bind"] = os.environ.get("GAME_BIND", "::")
 modules["http"].update(port=ports["API_PORT"], bind=os.getenv("API_BIND", "127.0.0.1"))
 modules["neos"]["port"] = ports["WS_PORT"]
-modules["windbot"]["port"] = ports["WINDBOT_PORT"]
+# Leave explicitly configured remote WindBot endpoints intact.
+if modules["windbot"].get("spawn"):
+    modules["windbot"]["port"] = ports["WINDBOT_PORT"]
 write(path, cfg)
 
 admin = Path("config/admin_user.json")

@@ -10,7 +10,7 @@
 | `T,FTD#123` | 四人双打 | 先攻队首回合抽 1 张 |
 | `MR1#111` | 大师规则 1 | 规则本身允许抽 1 张 |
 
-起手仍是 5 张。`FTD` 只匹配第一个 `#` 前的独立参数，支持中英文逗号和大小写，如 `ftd，t#123`。`FTD`、`NOTFTD#111`、`M#FTD` 都不启用该选项。`AI#Chaos408` 可呼叫 WindBot。
+起手仍是 5 张。房规区必须用 `#` 与房名分隔，无井号的名称走普通房名处理。`FTD` 只匹配第一个 `#` 前的独立参数，支持中英文逗号和大小写，如 `ftd，t#123`。`FTD`、`NOTFTD#111`、`M#FTD` 都不启用该选项。`AI#Chaos408` 可呼叫 WindBot。
 
 **客户端和录像必须配套。** 当前协议版本为 `0x1362`。FTD 对局使用自定义决斗选项 `0x200`，请使用支持此位的客户端。播放 FTD 的 YRP 必须使用支持同一选项的内核，复现历史录像还应保留当时的卡库和脚本。未适配的内核可能从首回合开始不同步。服务端升级不会自动升级客户端。
 
@@ -77,7 +77,7 @@ bash verify.sh
 | `API_BIND` | 127.0.0.1 | 管理接口默认仅供本机和本机反代使用 |
 | `JOBS` | 4 | 编译并行度 |
 
-并行验收时三个端口都要避开旧服。部署脚本保留上次的端口和镜像名，写入 `.state/mycard.env`。本版端口固定，冲突时需指定空闲端口。新 Compose 项目名为 `ygopro-ftd-mycard`，单独使用 `state` 命名卷。
+并行验收时三个端口都要避开旧服。部署脚本仅在新容器健康后更新 `.state/mycard.env`。切换失败时尝试恢复原镜像和端口；自动恢复失败时保留 `.state/mycard.env.next` 供排查。本版端口固定，冲突时需指定空闲端口。新 Compose 项目名为 `ygopro-ftd-mycard`，单独使用 `state` 命名卷。
 
 ```bash
 GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 JOBS=2 bash deploy.sh
@@ -138,7 +138,7 @@ journalctl --user -u ygopro-ftd-mycard -f
 
 ## 验证、管理和录像
 
-两种安装均使用同一套测试。默认使用随机后缀，创建真实房间并留下测试录像。仅在隔离验收环境中使用 `EXACT_ROOMS=1 bash verify.sh` 或 `EXACT_ROOMS=1 bash native/verify.sh`，这会占用表中的示例房名。请先于玩家接入执行。
+两种安装均使用同一套测试。全量卡片脚本初始化检查在每次构建时运行。需要独立复查运行环境时，使用 `AUDIT_CARDS=1 bash verify.sh` 或 `AUDIT_CARDS=1 bash native/verify.sh`。默认使用随机后缀，创建真实房间并留下测试录像。仅在隔离验收环境中使用 `EXACT_ROOMS=1 bash verify.sh` 或 `EXACT_ROOMS=1 bash native/verify.sh`，这会占用表中的示例房名。请先于玩家接入执行。
 
 - 验证端口、管理接口房间列表、并发开房、五张起手、第一回合到主阶段的抽卡消息、比赛第二局、四人双打和观战。
 - 普通与 FTD 房断开当前玩家，按原身份、密码、卡组重进，核对手牌和待操作消息。默认重连窗口 180 秒。普通远程身份依赖原 IP 与玩家名，代理和认证场景沿用上游逻辑。
@@ -147,7 +147,7 @@ journalctl --user -u ygopro-ftd-mycard -f
 
 [本次原生验收记录](docs/validation.md)列出了测试环境、样例录像的预期结果和仍需在目标环境验证的项目。
 
-初始配置来自 [config/default.json](config/default.json)。首次启动随机生成 `admin` 密码。管理接口使用 srvpro 原有 `/api/getrooms`、`/api/message` 等路径，认证参数为 `username` 与 `pass`。密码会出现在查询串中，建议通过本机、SSH 隧道或受保护的反代访问，避免记录敏感查询串。认证和牌局历史不沿用旧 srvpro2 数据库。
+初始配置来自 [config/default.json](config/default.json)。首次启动随机生成 `admin` 密码。升级启动时补齐配置中缺失的默认键，保留已有键值。需要采用某个已有键的新默认值时，可先删除该键再重启。管理接口使用 srvpro 原有 `/api/getrooms`、`/api/message` 等路径，认证参数为 `username` 与 `pass`。密码会出现在查询串中，建议通过本机、SSH 隧道或受保护的反代访问，避免记录敏感查询串。认证和牌局历史不沿用旧 srvpro2 数据库。
 
 | 数据 | Docker 容器内 | 原生部署 |
 | --- | --- | --- |
@@ -165,7 +165,9 @@ docker compose --env-file .state/mycard.env exec srvpro cat state/config/admin_u
 cat .native/mycard/config/admin_user.json
 ```
 
-默认将完整 YRP 文件持久化，比赛仍在结束后向玩家发送各局录像。启用上游云录像、对局日志检索及赛事后台时需按 [srvpro 上游](https://github.com/mycard/srvpro) 另配 MySQL、相应模块和管理员权限。当前部署不自动迁移旧数据库或开启公网后台。
+默认将完整 YRP 文件持久化。对于独立录像，启动时及每小时检查本版生成的 `ftd-local-*.yrp`，默认保留最近 30 天且最多 5000 份。`modules.local_replay_retention.max_days` 与 `max_files` 可分别设为 0 以停用该项限制。旧文件、错误诊断录像、赛事和数据库录像由管理员单独保存。比赛仍在结束后向玩家发送各局录像。启用上游云录像、对局日志检索及赛事后台时需按 [srvpro 上游](https://github.com/mycard/srvpro) 另配 MySQL、相应模块和管理员权限。当前部署不自动迁移旧数据库或开启公网后台。
+
+内置 WindBot 默认监听回环地址。若单独部署 WindBot，可传入 `ServerBind=<私网地址>` 和 `ServerPort=<端口>`，并设置 srvpro 的 `modules.windbot.spawn=false`、`server_ip`、`port` 及 WindBot 能连接的 `my_ip`。通过私网和防火墙限制该接口的访问范围。
 
 ## 升级和回退
 
@@ -185,7 +187,7 @@ FTD_IMAGE=ygopro-ftd-mycard:previous "${dc[@]}" up -d --no-build --wait
 bash verify.sh
 ```
 
-**原生** 每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。记录旧目录，停服备份 `.native/mycard/`，切换时重启服务。回退可执行以下命令。
+**原生** 每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理。记录旧目录，停服备份 `.native/mycard/`，切换时重启服务。回退可执行以下命令。
 
 ```bash
 # 升级前记录

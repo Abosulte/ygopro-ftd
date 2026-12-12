@@ -1,5 +1,6 @@
 """Official mycard database and base scripts, with TTT-MIX scripts and lists."""
 import json
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -23,7 +24,12 @@ def prepare(work, app):
             raise ValueError(f"Empty {script}.lua")
     # Both srvpro and the native server enumerate expansions before the base file.
     banlist = game / "expansions/lflist.conf"
-    sections = banlist.read_text(encoding="utf-8-sig").splitlines()
+    sections = [line.rstrip() for line in banlist.read_text(encoding="utf-8-sig").splitlines()]
+    # The native loader requires headings/comments in column one and a literal
+    # space after the card ID. Validate the original bytes without rewriting TTT.
+    for line in sections:
+        if line.lstrip().startswith(("!", "#")) and line != line.lstrip():
+            raise ValueError(f"TTT-MIX heading or comment must start in column one: {line!r}")
     titles = [line.strip() for line in sections if line.startswith("!")]
     if titles != ["!2006.3.1", "!2005.4.1 TCG", "!2007.9.1"]:
         raise ValueError(f"Review changed TTT-MIX list order: {titles}")
@@ -47,7 +53,10 @@ def prepare(work, app):
             if line.startswith("!"):
                 limits = lists[line.strip()] = {}
             elif line and not line.startswith("#"):
-                code, count, *_ = line.split()
+                entry = re.fullmatch(r"[ \t]*(\d+) +[ \t]*([012])(?:[ \t]+.*)?", line)
+                if not lists or not entry:
+                    raise ValueError(f"Invalid native TTT-MIX entry: {line!r}")
+                code, count = entry.groups()
                 if int(code) not in cards or int(count) not in (0, 1, 2):
                     raise ValueError(f"TTT-MIX list and official database disagree: {line}")
                 limits[int(code)] = int(count)

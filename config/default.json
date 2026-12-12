@@ -13,6 +13,7 @@
     "reconnect": { "enabled": true, "wait_time": 180000 },
     "cloud_replay": { "enabled": false, "enable_halfway_watch": true },
     "save_replays": true,
+    "local_replay_retention": { "max_days": 30, "max_files": 5000 },
     "replay_delay": true,
     "windbot": { "enabled": true, "spawn": true, "botlist": "./windbot/408.json" },
     "http": { "public_roomlist": false, "show_ip": false },

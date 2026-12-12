@@ -13,6 +13,7 @@ previous() {
     if [[ -f $envfile ]]; then value=$(sed -n "s/^$1=//p" "$envfile"); fi
     echo "${value:-$2}"
 }
+old_image_name=$(previous FTD_IMAGE ygopro-ftd-mycard:local)
 GAME_PORT=${GAME_PORT:-$(previous GAME_PORT 4088)}
 WS_PORT=${WS_PORT:-$(previous WS_PORT 7912)}
 API_PORT=${API_PORT:-$(previous API_PORT 7922)}
@@ -24,7 +25,59 @@ done
 [[ $API_BIND =~ ^[0-9.]+$ && $FTD_IMAGE =~ ^[a-zA-Z0-9._:/-]+$ ]] || exit 1
 printf '%s\n' "GAME_PORT=$GAME_PORT" "WS_PORT=$WS_PORT" "API_PORT=$API_PORT" \
     "API_BIND=$API_BIND" "FTD_IMAGE=$FTD_IMAGE" > "$envfile.next"
-docker compose --env-file "$envfile.next" build srvpro
-docker compose --env-file "$envfile.next" up -d --no-build --wait srvpro
+# An exported port or tag must not override the snapshot used to roll back.
+compose_with() (
+    local config=$1
+    shift
+    unset GAME_PORT WS_PORT API_PORT API_BIND FTD_IMAGE
+    docker compose --env-file "$config" "$@"
+)
+old_config=$envfile
+if [[ ! -f $old_config ]]; then old_config=/dev/null; fi
+old_container=$(compose_with "$old_config" ps -a -q srvpro)
+old_image=''
+old_running=false
+if [[ -n $old_container ]]; then
+    old_image=$(docker inspect --format '{{.Image}}' "$old_container")
+    old_running=$(docker inspect --format '{{.State.Running}}' "$old_container")
+fi
+
+restore_container() {
+    docker image tag "$old_image" "$old_image_name" || return
+    if [[ $old_running == true ]]; then
+        compose_with "$old_config" up -d --no-build --wait srvpro
+    else
+        compose_with "$old_config" up --no-start --no-build srvpro
+    fi
+}
+
+switched=false
+rollback() {
+    local status=$?
+    if [[ $status == 0 || ! -f $envfile.next ]]; then return; fi
+    if [[ $switched == false ]]; then
+        if [[ -n $old_image ]]; then docker image tag "$old_image" "$old_image_name" || return; fi
+        rm -f -- "$envfile.next"
+        return
+    fi
+    if [[ -n $old_image ]]; then
+        if restore_container; then
+            echo '部署失败，已恢复原容器配置与镜像。' >&2
+            rm -f -- "$envfile.next"
+            return
+        fi
+    elif compose_with "$envfile.next" rm --stop --force srvpro; then
+        rm -f -- "$envfile.next"
+        return
+    fi
+    echo "自动恢复失败，已保留 $envfile.next，另请检查服务和旧配置 $envfile。" >&2
+}
+trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+compose_with "$envfile.next" build srvpro
+switched=true
+compose_with "$envfile.next" up -d --no-build --wait srvpro
 mv -f "$envfile.next" "$envfile"
+trap - EXIT INT TERM
 cat "$envfile"

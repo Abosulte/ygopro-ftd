@@ -6,6 +6,7 @@
 !native/
 !native/*.py
 !native/*.sh
+!native/*.cjs
 !tests/
 !tests/*.cpp
 !tests/*.cjs

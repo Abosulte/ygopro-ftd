@@ -15,7 +15,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - run: python3 tests/test_updates.py
+      - run: |
+          python3 tests/test_updates.py
+          python3 tests/test_operations.py
+          node --test tests/replay-retention.test.cjs
       - run: GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 bash deploy.sh
       - run: |
           curl -sS --max-time 10 -o /dev/null http://127.0.0.1:17922/

@@ -1,17 +1,19 @@
-diff --git a/ygopro-server.coffee b/ygopro-server.coffee
-index b92c074..5427687 100644
 --- a/ygopro-server.coffee
 +++ b/ygopro-server.coffee
-@@ -641,7 +641,7 @@ init = () ->
+@@ -640,8 +640,11 @@
+ 
    , 1000
  
++  ROOM_prune_local_replays()
++  setInterval(ROOM_prune_local_replays, 3600000).unref()
++
    log.info("Starting server.")
 -  net.createServer(netRequestHandler).listen settings.port, ->
 +  net.createServer(netRequestHandler).listen settings.port, settings.bind, ->
      log.info "server started", settings.port
      return
  
-@@ -662,7 +662,7 @@ init = () ->
+@@ -662,7 +665,7 @@
    
    if settings.modules.http.websocket_roomlist and roomlist
      roomlist.init main_http_server, ROOM_all
@@ -20,7 +22,7 @@ index b92c074..5427687 100644
  
    if settings.modules.neos.enabled
      ws = require 'ws'
-@@ -673,7 +673,7 @@ init = () ->
+@@ -673,7 +676,7 @@
        neosHttpServer = http.createServer()
      neosWsServer = new ws.WebSocketServer({server: neosHttpServer})
      neosWsServer.on 'connection', neosRequestListener
@@ -29,9 +31,18 @@ index b92c074..5427687 100644
  
    mkdirList = [
      "./plugins",
-@@ -1248,12 +1248,12 @@ CLIENT_send_replays_and_kick = global.CLIENT_send_replays_and_kick = (client, ro
+@@ -1247,13 +1250,23 @@
+   CLIENT_kick(client)
    return
  
++# Rotate only standalone files created by this project, never database or tournament archives.
++ROOM_prune_local_replays = ->
++  config = settings.modules
++  return unless config.save_replays and not config.mysql.enabled and not config.tournament_mode.enabled
++  require('./replay-retention.cjs').prune(config.tournament_mode.replay_path, config.local_replay_retention)
++    .catch (error) -> log.warn 'LOCAL REPLAY RETENTION ERROR', error
++  return
++
  ROOM_try_persist_replay = global.ROOM_try_persist_replay = (room) ->
 -  return false unless room and (settings.modules.mysql.enabled or room.has_ygopro_error)
 +  return false unless room and (settings.modules.save_replays or settings.modules.mysql.enabled or room.has_ygopro_error)
@@ -41,10 +52,12 @@ index b92c074..5427687 100644
  
 -  replay_filename=moment_now.format("YYYY-MM-DD HH-mm-ss")
 +  replay_filename=moment_now.format("YYYY-MM-DD HH-mm-ss") + " #{room.process_pid}-#{room.duel_count}"
++  if settings.modules.save_replays and not settings.modules.mysql.enabled and not settings.modules.tournament_mode.enabled and not room.has_ygopro_error
++    replay_filename = "ftd-local-" + replay_filename
    if room.hostinfo.mode != 2
      for player,i in room.dueling_players
        replay_filename=replay_filename + (if i > 0 then " VS " else " ") + player.name
-@@ -1354,8 +1354,13 @@ SOCKET_flush_data = global.SOCKET_flush_data = (sk, datas) ->
+@@ -1354,8 +1367,13 @@
      await ygopro.helper.send(sk, buffer)
    return true
  

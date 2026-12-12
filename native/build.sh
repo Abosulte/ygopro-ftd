@@ -37,7 +37,7 @@ python3 "$root/native/resources.py" "$work" "$app"
 (
     cd "$work/srvpro"
     npm ci --include=dev --ignore-scripts --no-fund --no-audit
-    ./node_modules/.bin/coffee -c ygopro-server.coffee
+    npm run build
     node --check ygopro-server.js
     node --test ./*.test.js
     # Keep upstream's production lock. Do not re-resolve the dependency tree.
@@ -48,7 +48,7 @@ python3 "$root/native/resources.py" "$work" "$app"
     npm ci --omit=dev --ignore-scripts --no-fund --no-audit
 )
 cp "$root/config/default.json" "$app/408.json"
-cp "$root/native/configure.py" "$root/tests/rooms.cjs" "$app/"
+cp "$root/native/configure.py" "$root/native/replay-retention.cjs" "$root/tests/rooms.cjs" "$app/"
 cp "$root/native/start.sh" "$root/native/check.sh" "$root/upstream.lock" "$out/"
 for dir in config logs replays decks; do
     ln -s "../state/$dir" "$app/$dir"
