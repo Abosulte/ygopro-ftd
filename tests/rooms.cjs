@@ -41,7 +41,7 @@ function startRoom(spec) {
   const seats = mode === 2 ? 4 : 2;
   const games = mode === 1 ? 2 : 1;
   const expected = ftd || rule < 3 ? draw : 0;
-  const options = (rule << 16) | (ftd ? 0x200 : 0) | (mode === 2 ? 0x20 : 0) | (ns ? 0x10 : 0);
+  const options = (rule << 16) | 0x400 | (ftd ? 0x200 : 0) | (mode === 2 ? 0x20 : 0) | (ns ? 0x10 : 0);
   const sockets = new Set(), ready = new Set();
   let replays, rejected = false;
   const lobby = Promise.withResolvers(), finished = Promise.withResolvers();
@@ -74,7 +74,7 @@ function startRoom(spec) {
       send(new P.YGOProCtosPlayerInfo().fromPartial({name: name(seat)}));
       send(new P.YGOProCtosJoinGame().fromPartial({version, pass}));
     });
-    let pending = Buffer.alloc(0), turn = 0, opening, draws, main, wins = 0;
+    let pending = Buffer.alloc(0), turn = 0, opening, draws, main, zonesBlocked, wins = 0;
     const received = [];
     function checkFinished() {
       if (wins === games && received.length === games && !replays) {
@@ -140,6 +140,9 @@ function startRoom(spec) {
         checkFinished();
       }
       if (!is(P.YGOProStocGameMsg)) return;
+      // MSG_FIELD_DISABLED. Both shared Extra Monster Zones must be blocked.
+      if (frame[3] === 56 && (frame.readUInt32LE(4) & 0x600060) === 0x600060)
+        zonesBlocked = true;
       const msg = parse(P.YGOProStocGameMsg).msg;
       if (observer) {
         if (msg instanceof P.YGOProMsgStart) spectator = !!msg.observerFlag;
@@ -151,6 +154,7 @@ function startRoom(spec) {
         opening = [0,0];
         draws = [0,0];
         main = false;
+        zonesBlocked = false;
       }
       if (back && msg instanceof P.YGOProMsgReloadField) {
         assert.deepEqual(msg.players.map(p => p.handCount), [5 + expected, 5]);
@@ -167,6 +171,7 @@ function startRoom(spec) {
       }
       if (msg instanceof P.YGOProMsgNewPhase && msg.phase === 4 && turn === 1 && !back) {
         main = true;
+        assert(zonesBlocked, pass + " is missing the disabled Extra Monster Zones");
         assert.deepEqual(opening, [5,5], pass);
         assert.deepEqual(draws, [expected,0], pass);
         if (!seat) ++rounds;

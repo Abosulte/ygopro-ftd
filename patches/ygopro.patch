@@ -10,14 +10,17 @@ index 80ac40e..2caf312 100644
  #include "bufferio.h"
  #include "../ocgcore/common.h"
  
-@@ -28,4 +29,11 @@ inline T myclamp(T v, T lo, T hi) {
+@@ -28,4 +29,14 @@ inline T myclamp(T v, T lo, T hi) {
  
  constexpr uint16_t PRO_VERSION = 0x1362;
  
++constexpr unsigned int DUEL_OPTION_DISABLE_EXTRA_MONSTER_ZONES = 0x400;
++
 +#ifdef YGOPRO_SERVER_MODE
 +inline unsigned int room_duel_options() {
 +	const char* ftd = std::getenv("SRVPRO_ROOM_FTD");
-+	return ftd && ftd[0] == '1' && !ftd[1] ? DUEL_FIRST_TURN_DRAW : 0;
++	return DUEL_OPTION_DISABLE_EXTRA_MONSTER_ZONES |
++	       (ftd && ftd[0] == '1' && !ftd[1] ? DUEL_FIRST_TURN_DRAW : 0);
 +}
 +#endif
 +

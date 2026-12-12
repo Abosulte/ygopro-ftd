@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /src
 COPY CMakeLists.txt upstream.lock ./
 COPY config/ config/
+COPY expansions/script/special.lua expansions/script/special.lua
 COPY patches/ patches/
 COPY native/ native/
 COPY tests/ tests/

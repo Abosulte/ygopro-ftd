@@ -33,6 +33,7 @@ cp "$work/build/ygopro" "$work/build/check-core" "$app/ygopro/"
     test -s "$app/windbot/WindBot.exe"
 )
 python3 "$root/native/resources.py" "$work" "$app"
+cp "$root/expansions/script/special.lua" "$app/ygopro/expansions/script/"
 (cd "$app/ygopro" && ./check-core)
 (
     cd "$work/srvpro"

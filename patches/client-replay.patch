@@ -1,0 +1,24 @@
+--- a/gframe/config.h
++++ b/gframe/config.h
+@@ -27,5 +27,6 @@
+ }
+ 
+ constexpr uint16_t PRO_VERSION = 0x1362;
++constexpr unsigned int DUEL_OPTION_DISABLE_EXTRA_MONSTER_ZONES = 0x400;
+ 
+ #endif // YGOPRO_CONFIG_H
+--- a/gframe/replay_mode.cpp
++++ b/gframe/replay_mode.cpp
+@@ -172,6 +172,12 @@
+ 	} else {
+ 		pduel = create_duel_v2(cur_replay.pheader.seed_sequence);
+ 	}
++	if (cur_replay.params.duel_flag & DUEL_OPTION_DISABLE_EXTRA_MONSTER_ZONES) {
++		if (!preload_script(pduel, "./expansions/script/special.lua")) {
++			mainGame->ErrorLog("Missing or invalid expansions/script/special.lua for this replay");
++			return false;
++		}
++	}
+ 	mainGame->dInfo.duel_rule = cur_replay.params.duel_flag >> 16;
+ 	set_player_info(pduel, 0, cur_replay.params.start_lp, cur_replay.params.start_hand, cur_replay.params.draw_count);
+ 	set_player_info(pduel, 1, cur_replay.params.start_lp, cur_replay.params.start_hand, cur_replay.params.draw_count);

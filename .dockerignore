@@ -12,3 +12,6 @@
 !tests/*.cjs
 !config/
 !config/default.json
+!expansions/
+!expansions/script/
+!expansions/script/special.lua

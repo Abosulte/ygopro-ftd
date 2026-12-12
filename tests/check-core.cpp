@@ -2,6 +2,8 @@
 #include "config.h"
 #include "data_manager.h"
 #include "interpreter.h"
+#include "field.h"
+#include "duel.h"
 #include "ocgapi.h"
 #include "replay.h"
 #include <lzma.h>
@@ -106,6 +108,10 @@ static void replay(const char* file, unsigned expected, int draws, int draw_coun
     require(params.duel_flag == expected && params.start_hand == 5 &&
             params.draw_count == draw_count, "wrong YRP options or starting hand");
     auto duel = create_duel_v2(header.seed_sequence);
+    const bool zones_disabled = params.duel_flag & DUEL_OPTION_DISABLE_EXTRA_MONSTER_ZONES;
+    if (zones_disabled)
+        require(preload_script(duel, "./script/special.lua") && !errors,
+                "cannot load Extra Monster Zone rule");
     for (int p = 0; p < 2; ++p)
         set_player_info(duel, p, params.start_lp, params.start_hand, params.draw_count);
     for (int i = 0; i < (tag ? 4 : 2); ++i) {
@@ -136,6 +142,13 @@ static void replay(const char* file, unsigned expected, int draws, int draw_coun
         if (len && msg[0] == MSG_SELECT_IDLECMD && !first_main) {
             require(msg[1] == 0 && query_field_count(duel, 0, LOCATION_HAND) == 5 + draws &&
                     query_field_count(duel, 1, LOCATION_HAND) == 5, "replayed hand mismatch");
+            const auto& field = *reinterpret_cast<::duel*>(duel)->game_field;
+            for (int p = 0; p < 2; ++p) {
+                require(bool(field.is_location_useable(p, LOCATION_MZONE, 5)) == !zones_disabled &&
+                        bool(field.is_location_useable(p, LOCATION_MZONE, 6)) == !zones_disabled &&
+                        field.is_location_useable(p, LOCATION_MZONE, 0),
+                        "replayed Extra Monster Zone state mismatch");
+            }
             first_main = true;
         }
         if (deck_out || (result & PROCESSOR_FLAG) == PROCESSOR_END) done = true;
