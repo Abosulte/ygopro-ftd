@@ -4,15 +4,34 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends git ca-certificates curl python3 xz-utils \
-    util-linux build-essential cmake libsqlite3-dev libevent-dev liblzma-dev mono-devel mono-xbuild
+    util-linux build-essential cmake libsqlite3-dev libevent-dev mono-devel mono-xbuild
+if [[ ${1:-} == system-lzma ]]; then
+    apt-get install -y --no-install-recommends liblzma-dev
+fi
 useradd -m duel
 mkdir /home/duel/ftd
 tar -C /src --exclude=.git --exclude=.state --exclude=.native -cf - . | tar -C /home/duel/ftd -xf -
 chown -R duel:duel /home/duel/ftd
-runuser -u duel -- bash <<'TEST'
+runuser -u duel -- bash -s -- "${1:-}" <<'TEST'
 set -euo pipefail
 cd ~/ftd
 bash deploy-source.sh
+release=$(realpath .native/current)
+for program in ygopro check-core; do
+    test -x "$release/srvpro/ygopro/$program"
+    if readelf -d "$release/srvpro/ygopro/$program" | grep 'NEEDED.*liblzma'; then
+        echo "$program unexpectedly links to a system liblzma" >&2
+        exit 1
+    fi
+done
+if [[ $1 == system-lzma ]]; then
+    cmake -S . -B "$release/system-lzma" -DCMAKE_BUILD_TYPE=Release \
+        -DYGOPRO="$release/source/ygopro" -DLUA="$release/source/lua-5.4.8"
+    cmake --build "$release/system-lzma" --parallel 4
+    test -x "$release/system-lzma/ygopro"
+    test ! -e "$release/system-lzma/check-core"
+    exit 0
+fi
 GAME_PORT=14088 API_PORT=17922 WS_PORT=17912 WINDBOT_PORT=12399 bash native/run.sh >server.log 2>&1 &
 pid=$!
 cleanup() {

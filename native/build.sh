@@ -23,10 +23,29 @@ export PATH="$work/node-v24.22.3-linux-$arch/bin:$PATH"
 cp "$(command -v node)" "$out/bin/"
 download https://www.lua.org/ftp/lua-5.4.8.tar.gz lua.tgz 4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
 tar -xzf "$work/lua.tgz" -C "$work"
+xz_version=5.8.5
+download "https://github.com/tukaani-project/xz/releases/download/v$xz_version/xz-$xz_version.tar.gz" \
+    xz.tgz 7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789
+tar -xzf "$work/xz.tgz" -C "$work"
+lzma_prefix="$work/lzma"
+(
+    cd "$work/xz-$xz_version"
+    ./configure --prefix="$lzma_prefix" --libdir="$lzma_prefix/lib" \
+        --enable-static --disable-shared --disable-nls --disable-xz --disable-xzdec \
+        --disable-lzmadec --disable-lzmainfo --disable-scripts --disable-doc
+    make -C src/liblzma -j "${JOBS:-4}"
+    make -C src/liblzma install
+)
+test -s "$lzma_prefix/lib/liblzma.a"
 cmake -S "$root" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
-    -DYGOPRO="$work/ygopro" -DLUA="$work/lua-5.4.8"
+    -DYGOPRO="$work/ygopro" -DLUA="$work/lua-5.4.8" \
+    -DLIBLZMA_LIBRARY="$lzma_prefix/lib/liblzma.a" -DLIBLZMA_INCLUDE_DIR="$lzma_prefix/include" \
+    -DBUILD_TESTING="${BUILD_TESTING:-ON}"
 cmake --build "$work/build" --parallel "${JOBS:-4}"
-cp "$work/build/ygopro" "$work/build/check-core" "$app/ygopro/"
+cp "$work/build/ygopro" "$app/ygopro/"
+if [[ -x $work/build/check-core ]]; then
+    cp "$work/build/check-core" "$app/ygopro/"
+fi
 (
     cd "$work/windbot"
     xbuild WindBot.csproj /p:Configuration=Release /p:TargetFrameworkVersion=v4.8 /p:OutDir="$app/windbot/"
@@ -34,7 +53,9 @@ cp "$work/build/ygopro" "$work/build/check-core" "$app/ygopro/"
 )
 python3 "$root/native/resources.py" "$work" "$app"
 cp "$root/expansions/script/special.lua" "$app/ygopro/expansions/script/"
-(cd "$app/ygopro" && ./check-core)
+if [[ -x $app/ygopro/check-core ]]; then
+    (cd "$app/ygopro" && ./check-core)
+fi
 (
     cd "$work/srvpro"
     npm ci --include=dev --ignore-scripts --no-fund --no-audit

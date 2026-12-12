@@ -14,7 +14,23 @@
 
 起手仍是 5 张。房规区必须用 `#` 与房名分隔，无井号的名称走普通房名处理。`FTD` 只匹配第一个 `#` 前的独立参数，支持中英文逗号和大小写，如 `ftd，t#123`。`FTD`、`NOTFTD#111`、`M#FTD` 都不启用该选项。`AI#Chaos408` 可呼叫 WindBot。
 
-**客户端和录像必须配套。** 当前协议版本为 `0x1362`。FTD 对局使用自定义决斗选项 `0x200`，请使用支持此位的客户端。播放 FTD 的 YRP 必须使用支持同一选项的内核，复现历史录像还应保留当时的卡库和脚本。未适配的内核可能从首回合开始不同步。服务端升级不会自动升级客户端。播放当前合服录像可使用同一次构建的经典 Windows 客户端和 `ygopro-ftd-replay-resources`，并在独立的客户端目录中设置 `prefer_expansion_script = 1`。选择核心与合服版本锁匹配的构建。 [客户端构建与资源包](https://github.com/Abosulte/ygopro/actions/workflows/build-ftd.yml)
+## 客户端、内核与录像
+
+在线打牌由服务器执行规则。客户端需要兼容协议 `0x1362`。本合服的 YRP2 用 `0x200` 表示先攻首抽，用 `0x400` 表示禁用额外怪兽区。回放时内核会重算决斗，需要匹配版本的卡库和脚本。
+
+| 下载入口 | 选择的产物 | 适用范围 |
+| --- | --- | --- |
+| [经典 YGOPro 本次构建](https://github.com/Abosulte/ygopro/actions/runs/48998309781) | 对应架构的 `YGOPro-windows-*` 和同次运行的 `ygopro-ftd-replay-resources` | 自带配套 mycard 内核，可回放当前合服的 `0x200`、`0x400` 录像。 |
+| [mycard 独立核心本次构建](https://github.com/Abosulte/ygopro-core/actions/runs/48998296709) | `ocgcore-windows` 的 x86/x64 DLL，或 `ocgcore-linux` 的 x64 SO，以及 `ftd-replay-rule` | 适用于能动态加载相同 ABI 内核的客户端。核心跟随本合服版本锁；宿主需传入完整录像选项并提供配套资源。 |
+| [nanahira 独立核心本次构建](https://github.com/Abosulte/ygopro-core-nanahira/actions/runs/48998302678) | Windows x64 `ocgcore-windows-ftd` 和 `ftd-replay-rule` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
+
+在 GitHub 登录后，到运行页底部的 **Artifacts** 下载。需要后续版本时，从各仓库的 Actions 选择 **ftd** 分支最近一次成功且有产物的构建。
+
+- **经典 Windows 客户端**。将 EXE 和配套资源包解压到保有界面资源的独立经典客户端目录。检查同目录的 `cards.cdb`、`script/` 和 `expansions/`，并在 `system.conf` 中设置 `prefer_expansion_script = 1`。将录像放到该目录的 `replay/`。
+- **独立 DLL / SO**。备份原库后，只替换与目标客户端架构及 ABI 相符的文件，将 `ftd-replay-rule` 中的 `special.lua` 放在资源根目录的 `expansions/script/`。宿主需把完整选项传给 `start_duel`，并能通过脚本读取回调读取该路径。带 `0x400` 时核心加载该脚本，缺脚本会报错。
+- **历史录像**。没有相应选项位的录像沿用原规则。用旧录像的原版本卡库、脚本及内核可减少基线差异。原版客户端忽略 `0x400` 时，候选操作可能不同，具体录像可能在受影响的操作处失步。
+
+三个项目每六小时检查更新。经典客户端跟随 Fluorohydride 客户端及合服资源，mycard 独立核心跟随合服的版本锁和补丁，nanahira 独立核心从 GitHub 镜像检查更新。nanahira 切换镜像时确认其包含锁定提交 `db8450d`，且同步只接受当前基线的后继提交。 [nanahira GitHub 镜像](https://github.com/purerosefallen/ygopro-core/tree/master)
 
 ## 卡库、脚本和禁限表
 
@@ -89,15 +105,15 @@ GAME_PORT=4088 WS_PORT=7912 API_PORT=7922 bash deploy.sh
 
 ## Linux 原生源码部署
 
-目标环境为 Debian 12 或 Ubuntu 24.04，Linux x86_64 / aarch64。Ubuntu 需启用 Universe。管理员一次性安装依赖。
+目标环境为 Debian 12、Ubuntu 22.04 或 Ubuntu 24.04，Linux x86_64 / aarch64。Ubuntu 需启用 Universe。管理员一次性安装依赖。
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y git ca-certificates curl python3 xz-utils util-linux \
-  build-essential cmake libsqlite3-dev libevent-dev liblzma-dev mono-devel mono-xbuild
+  build-essential cmake libsqlite3-dev libevent-dev mono-devel mono-xbuild
 ```
 
-使用普通服务账户克隆项目并在仓库根目录构建。已克隆时进入仓库后执行最后一行。构建脚本会下载并校验 Node.js 和 Lua。
+使用普通服务账户克隆项目并在仓库根目录构建。已克隆时进入仓库后执行最后一行。构建脚本会下载并校验 Node.js、Lua 和 XZ Utils 5.8.5，并为服务器和录像验证工具静态链接 liblzma。系统仍需 `xz-utils` 命令用于解包。
 
 ```bash
 git clone https://github.com/Abosulte/ygopro-ftd.git
@@ -138,6 +154,8 @@ journalctl --user -u ygopro-ftd-mycard -f
 ```
 
 ## 验证、管理和录像
+
+默认构建会生成 `check-core`。开发时可指定 `BUILD_TESTING=OFF` 只构建服务端组件，此时完整验收需要重新启用该工具。直接用系统 liblzma 配置 CMake 时，缺少 `LZMA1EXT` 会提示并跳过工具，仍可编译服务器。
 
 两种安装均使用同一套依据默认房规、禁限表、管理员账户和录像设置的验收。自定义实例可使用独立的默认配置环境做回归。全量卡片脚本初始化检查在每次构建时运行。需要独立复查运行环境时，使用 `AUDIT_CARDS=1 bash verify.sh` 或 `AUDIT_CARDS=1 bash native/verify.sh`。默认使用随机后缀，创建真实房间并留下测试录像。仅在隔离验收环境中使用 `EXACT_ROOMS=1 bash verify.sh` 或 `EXACT_ROOMS=1 bash native/verify.sh`，这会占用表中的示例房名。请先于玩家接入执行。
 

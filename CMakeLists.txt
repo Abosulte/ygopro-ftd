@@ -10,7 +10,7 @@ else()
 endif()
 find_package(Threads REQUIRED)
 find_library(EVENT event REQUIRED)
-find_library(LZMA lzma REQUIRED)
+find_package(LibLZMA REQUIRED)
 find_path(EVENT_INCLUDE event2/event.h REQUIRED)
 
 # Mirror the server branch's non-ZIP target and its Lua C++ exception ABI.
@@ -29,7 +29,7 @@ target_link_libraries(engine PUBLIC ${SQLITE_TARGET} Threads::Threads ${CMAKE_DL
 add_executable(ygopro ${gframe}/gframe.cpp ${gframe}/game.cpp
     ${gframe}/deck_manager.cpp ${gframe}/replay.cpp ${gframe}/netserver.cpp
     ${gframe}/single_duel.cpp ${gframe}/tag_duel.cpp)
-target_link_libraries(ygopro PRIVATE engine ${EVENT} ${LZMA})
+target_link_libraries(ygopro PRIVATE engine ${EVENT} LibLZMA::LibLZMA)
 if(WIN32)
     target_compile_definitions(engine PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
     target_link_libraries(ygopro PRIVATE ws2_32 iphlpapi winmm)
@@ -39,5 +39,26 @@ else()
     target_compile_definitions(engine PRIVATE LUA_USE_LINUX)
     target_link_libraries(ygopro PRIVATE ${EVENT_THREADS})
 endif()
-add_executable(check-core tests/check-core.cpp)
-target_link_libraries(check-core PRIVATE engine ${LZMA})
+option(BUILD_TESTING "Build the headless replay and card audit tool" ON)
+if(BUILD_TESTING)
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES LibLZMA::LibLZMA Threads::Threads)
+    check_cxx_source_compiles([=[
+        #include <lzma.h>
+        int main() {
+            lzma_options_lzma opts{};
+            lzma_set_ext_size(opts, 1);
+            opts.ext_flags = LZMA_LZMA1EXT_ALLOW_EOPM;
+            return lzma_filter_encoder_is_supported(LZMA_FILTER_LZMA1EXT) ? 0 : 1;
+        }
+    ]=] HAVE_LZMA1EXT)
+    cmake_pop_check_state()
+    if(HAVE_LZMA1EXT)
+        add_executable(check-core tests/check-core.cpp)
+        target_link_libraries(check-core PRIVATE engine LibLZMA::LibLZMA)
+    else()
+        message(WARNING "liblzma lacks LZMA1EXT. Building ygopro without check-core; use native/build.sh for full replay verification.")
+    endif()
+endif()

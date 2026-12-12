@@ -58,7 +58,9 @@ srvpro/
 
 `DataManager::ScriptReaderEx` 在基础脚本之前查找 `expansions/script/`。`DeckManager::LoadLFList` 和 srvpro 的 `loadLFList` 都先读扩展表，再读基础表。没有覆盖原始资源、拼接表文件或安装额外 CDB。原表顺序会随上游提交改变，`LF4` 指第一张原表。WindBot 使用 [windbot.patch](../patches/windbot.patch) 将其 HTTP 服务限制在本机，`AI` 的默认抽选限定为 Chaos408，保留上游完整 `bots.json` 供修改配置时使用。
 
-构建阶段按 `[server]/gframe/premake5.lua` 的无 ZIP 服务器源文件清单用 [CMake](../CMakeLists.txt) 编译，Lua 按 C++ 编译。这样不需要渲染和 ZIP 库。编译器和系统库来自发行版，Docker 固定 Debian 镜像摘要，Node 24.22.3 及 Lua 5.4.8 下载包检查 SHA-256，npm 使用 srvpro 提交中的 `package-lock.json`。源码、资源和补丁可以按提交重建。APT 包没有冻结到历史快照，因此不保证二进制逐字节相同。需要精确回退时请保留镜像或整个发布目录。
+构建阶段按 `[server]/gframe/premake5.lua` 的无 ZIP 服务器源文件清单用 [CMake](../CMakeLists.txt) 编译，Lua 按 C++ 编译。这样不需要渲染和 ZIP 库。编译器和系统库来自发行版，Docker 固定 Debian 镜像摘要，Node 24.22.3、Lua 5.4.8 与 XZ Utils 5.8.5 下载包检查 SHA-256，npm 使用 srvpro 提交中的 `package-lock.json`。源码、资源和补丁可以按提交重建。APT 包没有冻结到历史快照，因此不保证二进制逐字节相同。需要精确回退时请保留镜像或整个发布目录。
+
+原生服务端和 `check-core` 静态链接同一份自带 liblzma。CMake 单独探测 `LZMA1EXT` 所需的头文件和库接口，旧系统库仍可构建原生服务器，并提示跳过自检工具。默认部署仍保留构建期卡库审计和完整录像验收。Ubuntu 22.04 的 CI 另外用系统 liblzma 构建原生服务器，检查自检工具确实被跳过。
 
 ## 自动跟进上游
 
@@ -69,7 +71,7 @@ srvpro/
 - 发布作业重新检出本仓库，只接收并验证候选锁。PR 以默认分支为基准汇总所有待合并版本，提交可审阅的锁差异。上游源码及生成的 JS 在构建时还原，仓库只维护补丁。上游冲突需要人工调整补丁，工作流不会猜测冲突解法。
 - 新 PR 创建成功后，才关闭同仓库、同目标分支、由 `github-actions[bot]` 创建且带指定分支前缀和标记的旧 PR。相同基线和候选锁复用同一 PR。分支在验证期间发生变化会停止发布，防止提出过期版本。人工 PR 保留。
 
-[集成工作流](../.github/workflows/integration.yml) 单独检查 Compose、Debian 12 和 Ubuntu 24.04 源码路径。机器人提 PR 前的构建验收已包含在定时作业中。首次启用建议先手动执行集成工作流，再手动执行更新检查。
+[集成工作流](../.github/workflows/integration.yml) 单独检查 Compose、Debian 12、Ubuntu 22.04 和 Ubuntu 24.04 源码路径。机器人提 PR 前的构建验收已包含在定时作业中。首次启用建议先手动执行集成工作流，再手动执行更新检查。
 
 ```bash
 python3 native/upstream.py --update
