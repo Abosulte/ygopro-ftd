@@ -187,7 +187,7 @@ FTD_IMAGE=ygopro-ftd-mycard:previous "${dc[@]}" up -d --no-build --wait
 bash verify.sh
 ```
 
-**原生** 每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理，强制终止遗留的半成品会在下一次成功发布后回收。发布后的清理失败只报提醒。停服会移除 `.native/running`。若强制终止留下链接，下次部署会在确认服务未运行后清理，验收脚本也会检查运行锁。记录旧目录，停服备份 `.native/mycard/`，切换时重启服务。回退可执行以下命令。
+**原生** 每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理，强制终止遗留的半成品会在下一次成功发布后回收。发布后的清理失败只报提醒。正常停服会给 srvpro 最多 10 秒响应停止信号，超时后强制停止并移除 `.native/running`。若只用 SIGKILL 终止启动脚本，Node 可能仍占用运行锁。此时先按命令和工作目录确认该实例的 PID，再结束该进程。使用上面的 systemd 服务时，`systemctl --user stop ygopro-ftd-mycard` 会停止服务组。强制终止留下的链接会在下次部署确认运行锁空闲后清理。记录旧目录，停服备份 `.native/mycard/`，切换时重启服务。回退可执行以下命令。
 
 ```bash
 # 升级前记录

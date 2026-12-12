@@ -17,6 +17,17 @@ def write(path, obj):
     temp.replace(path)
 
 
+def port_from_env(key, default):
+    raw = os.getenv(key, str(default))
+    try:
+        port = int(raw)
+    except ValueError:
+        raise SystemExit(f"{key} 必须是 1..65535 的整数") from None
+    if not 1 <= port <= 65535:
+        raise SystemExit(f"{key} 必须是 1..65535 的整数")
+    return port
+
+
 def add_missing(existing, defaults):
     for key, value in defaults.items():
         if key not in existing:
@@ -40,15 +51,15 @@ else:
 
 modules = cfg.setdefault("modules", {})
 windbot = modules.setdefault("windbot", {})
-ports = {key: int(os.getenv(key, default)) for key, default in
+ports = {key: port_from_env(key, default) for key, default in
          (("GAME_PORT", 4088), ("API_PORT", 7922), ("WS_PORT", 7912))}
 if windbot.get("spawn"):
-    ports["WINDBOT_PORT"] = int(os.getenv("WINDBOT_PORT", "2399"))
+    ports["WINDBOT_PORT"] = port_from_env("WINDBOT_PORT", 2399)
 elif "WINDBOT_PORT" in os.environ:
     print("未启动本地 WindBot，WINDBOT_PORT 不生效；远程端口由 modules.windbot.port 配置。",
           file=sys.stderr)
-if len(set(ports.values())) != len(ports) or not all(0 < p < 65536 for p in ports.values()):
-    raise SystemExit("端口必须互不重复，取值 1..65535")
+if len(set(ports.values())) != len(ports):
+    raise SystemExit("本地监听端口必须互不重复")
 cfg["port"] = ports["GAME_PORT"]
 cfg["bind"] = os.environ.get("GAME_BIND", "::")
 modules.setdefault("http", {}).update(port=ports["API_PORT"], bind=os.getenv("API_BIND", "127.0.0.1"))

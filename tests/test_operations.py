@@ -54,6 +54,21 @@ class OperationsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(saved.exists())
 
+    def test_invalid_ports_report_variable_without_traceback(self):
+        config = self.root / "config"
+        config.mkdir()
+        (config / "config.json").write_text("{}")
+        shutil.copyfile(ROOT / "config/default.json", self.root / "408.json")
+        for key, value in (("GAME_PORT", "nonnumeric"), ("WS_PORT", "65536"),
+                           ("API_PORT", "0"), ("WINDBOT_PORT", "bad")):
+            with self.subTest(key=key, value=value):
+                result = subprocess.run([sys.executable, ROOT / "native/configure.py"], cwd=self.root,
+                                        capture_output=True, encoding="utf8",
+                                        env={**os.environ, "PYTHONIOENCODING": "utf-8", key: value})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(key, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
     @unittest.skipIf(os.name == "nt", "requires POSIX release links")
     def test_preserves_active_rollback_and_recent_releases(self):
         releases = []
@@ -118,6 +133,36 @@ class OperationsTest(unittest.TestCase):
         running.symlink_to(release, target_is_directory=True)
         result = subprocess.run(["bash", "native/verify.sh"], cwd=self.root, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
+
+    @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
+    def test_stop_forces_child_that_ignores_term(self):
+        native = self.root / "native"
+        native.mkdir()
+        shutil.copyfile(ROOT / "native/run.sh", native / "run.sh")
+        state = self.root / ".native"
+        release = state / "release-00000001"
+        release.mkdir(parents=True)
+        ready = release / "ready"
+        (release / "start.sh").write_text(f"""trap '' TERM
+echo "$$" > "{ready}"
+exec sleep 45
+""")
+        (state / "current").symlink_to(release, target_is_directory=True)
+        with subprocess.Popen(["bash", "native/run.sh"], cwd=self.root, stderr=subprocess.PIPE,
+                              text=True, start_new_session=True) as server:
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(ready.exists())
+                server.terminate()
+                _, err = server.communicate(timeout=17)
+                self.assertEqual(server.returncode, 143)
+                self.assertIn("10 秒内未退出", err)
+                self.assertFalse((state / "running").is_symlink())
+            finally:
+                if server.poll() is None:
+                    os.killpg(server.pid, 9)
 
     @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
     def test_docker_failed_switch_restores_old_image_and_ports(self):
