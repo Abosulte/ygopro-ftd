@@ -40,6 +40,12 @@
 
 上述组件的提交版本记录在 [upstream.lock](upstream.lock)。构建还直接使用 [Node.js](https://nodejs.org/) 运行 srvpro、[Lua](https://www.lua.org/) 执行卡片脚本，以及 [Mono](https://www.mono-project.com/) 编译和运行 WindBot。
 
+## GitHub 构建取源
+
+构建按 `upstream.lock` 获取并校验完整提交。ygopro server 优先使用 [mycard/ygopro 的 GitHub 镜像](https://github.com/mycard/ygopro/tree/server)。当前 srvpro 和 WindBot 的锁定提交由本项目的 [srvpro 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/srvpro) 和 [WindBot 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/windbot) 保留。取不到时再尝试对应的官方镜像或 Moenext。内核、基础脚本和 TTT-MIX 继续从原 GitHub 仓库取得。
+
+定时更新仍以 Moenext 的 srvpro、ygopro 和 WindBot 分支为准。新提交若在 GitHub 尚不可用且构建环境访问 Moenext 失败，候选更新会停在验收阶段。维护者可从能访问上游的环境将该原始提交同步到对应镜像分支，再重新运行更新检查。镜像同步保留原提交 SHA，部署版本由审核合并后的版本锁决定。
+
 ## Docker 一键部署
 
 在 Linux 上将源码包解压到新目录。若已经在本版本仓库根目录，直接执行最后两行。
