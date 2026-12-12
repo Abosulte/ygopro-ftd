@@ -60,16 +60,22 @@ def checkout(directory, key, rev, *paths):
     if paths:
         git(directory, "sparse-checkout", "set", "--no-cone", *paths)
         flags.append("--filter=blob:none")
-    try:
-        git(directory, "fetch", "-q", "--depth=1", *flags, "origin", sha(rev), remote=True)
-    except subprocess.CalledProcessError:
-        if key not in ("YGOPRO", "SRVPRO", "WINDBOT"):
-            raise
-        # The GitHub mirrors can lag Moenext. Never substitute a branch for a pin.
-        mirror = url if primary != url else "https://github.com/mycard/" + url.rsplit("/", 1)[1]
-        print(f"Retrying the same {key} commit via {mirror}", flush=True)
-        git(directory, "remote", "set-url", "origin", mirror)
-        git(directory, "fetch", "-q", "--depth=1", *flags, "origin", rev, remote=True)
+    mirrors = [primary]
+    if key == "YGOPRO":
+        mirrors.append(url)
+    elif key in ("SRVPRO", "WINDBOT"):
+        mirrors += ["https://github.com/mycard/" + url.rsplit("/", 1)[1],
+                    "https://github.com/Abosulte/ygopro-ftd.git"]
+    for index, mirror in enumerate(mirrors):
+        if index:
+            print(f"Retrying the same {key} commit via {mirror}", flush=True)
+            git(directory, "remote", "set-url", "origin", mirror)
+        try:
+            git(directory, "fetch", "-q", "--depth=1", *flags, "origin", sha(rev), remote=True)
+            break
+        except subprocess.CalledProcessError:
+            if index == len(mirrors) - 1:
+                raise
     git(directory, "checkout", "-q", "--detach", "FETCH_HEAD", remote=True)
     if git(directory, "rev-parse", "HEAD") != rev:
         raise ValueError(f"{key} commit mismatch")

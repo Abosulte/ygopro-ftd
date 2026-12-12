@@ -4,10 +4,6 @@ services:
     image: ${FTD_IMAGE:-ygopro-ftd-mycard:local}
     build:
       context: .
-      # Use the Linux host's network for upstream downloads during the build.
-      network: host
-      entitlements:
-        - network.host
       args:
         JOBS: "${JOBS:-4}"
     init: true
