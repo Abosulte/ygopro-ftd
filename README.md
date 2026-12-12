@@ -1,6 +1,6 @@
 # YGOPro 普通房与先攻抽卡合服 · mycard/srvpro
 
-[Docker 部署](#docker-一键部署) · [Linux 原生部署](#linux-原生源码部署) · [验证、管理和录像](#验证管理和录像) · [升级和回退](#升级和回退)
+[FTD 补丁使用指南](#ftd-补丁使用指南) · [Docker 部署](#docker-一键部署) · [Linux 原生部署](#linux-原生源码部署) · [验证、管理和录像](#验证管理和录像) · [升级和回退](#升级和回退)
 
 同一个 TCP 端口可同时开普通、FTD、比赛和双打房。默认端口 **4088**。双方填写**完全相同的房间密码**，包括井号前的参数。普通房与 FTD 房可以使用同一个数字后缀。
 
@@ -14,21 +14,31 @@
 
 起手仍是 5 张。房规区必须用 `#` 与房名分隔，无井号的名称走普通房名处理。`FTD` 只匹配第一个 `#` 前的独立参数，支持中英文逗号和大小写，如 `ftd，t#123`。`FTD`、`NOTFTD#111`、`M#FTD` 都不启用该选项。`AI#Chaos408` 可呼叫 WindBot。
 
-## 客户端、内核与录像
+## FTD 补丁使用指南
 
 在线打牌由服务器执行规则。客户端需要兼容协议 `0x1362`。本合服的 YRP2 用 `0x200` 表示先攻首抽，用 `0x400` 表示禁用额外怪兽区。回放时内核会重算决斗，需要匹配版本的卡库和脚本。
 
 | 下载入口 | 选择的产物 | 适用范围 |
 | --- | --- | --- |
-| [经典 YGOPro 构建](https://github.com/Abosulte/ygopro/actions/workflows/build-ftd.yml) | 对应架构的 `YGOPro-windows-*` 和同次运行的 `ftd-replay-rule` | 自带配套 mycard 内核。配齐合服卡库和卡片脚本后可回放 `0x200`、`0x400` 录像。 |
-| [mycard 独立核心本次构建](https://github.com/Abosulte/ygopro-core/actions/runs/48998296709) | `ocgcore-windows` 的 x86/x64 DLL，或 `ocgcore-linux` 的 x64 SO，以及 `ftd-replay-rule` | 适用于能动态加载相同 ABI 内核的客户端。核心跟随本合服版本锁；宿主需传入完整录像选项并提供配套资源。 |
-| [nanahira 独立核心本次构建](https://github.com/Abosulte/ygopro-core-nanahira/actions/runs/48998302678) | Windows x64 `ocgcore-windows-ftd` 和 `ftd-replay-rule` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
+| [经典 YGOPro 构建](https://github.com/Abosulte/ygopro/actions) | 对应架构的 `YGOPro-windows-*` 和同次运行的 `ftd-replay-rule` | 自带配套 mycard 内核。配齐合服卡库和卡片脚本后可回放 `0x200`、`0x400` 录像。 |
+| [mycard 独立核心构建](https://github.com/Abosulte/ygopro-core/actions) | `ocgcore-windows` 的 x86/x64 DLL，或 `ocgcore-linux` 的 x64 SO，以及 `ftd-replay-rule` | 适用于能动态加载相同 ABI 内核的客户端。核心跟随本合服版本锁；宿主需传入完整录像选项并提供配套资源。 |
+| [nanahira 独立核心构建](https://github.com/Abosulte/ygopro-core-nanahira/actions) | Windows x64 `ocgcore-windows-ftd` 和 `ftd-replay-rule` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
 
 在 GitHub 登录后，到运行页底部的 **Artifacts** 下载。需要后续版本时，从各仓库的 Actions 选择 **ftd** 分支最近一次成功且有产物的构建。
 
-- **经典 Windows 客户端**。将 EXE 解压到保有界面资源的经典客户端目录。规则包仅含 `special.lua`，将它放到 `expansions/script/`。回放还需同版本的 `cards.cdb`、基础 `script/` 和 TTT-MIX 扩展脚本，可从自己部署的合服资源目录复制。启用 `system.conf` 的 `prefer_expansion_script = 1`，将录像放入 `replay/`。
-- **独立 DLL / SO**。备份原库后，只替换与目标客户端架构及 ABI 相符的文件，将 `ftd-replay-rule` 中的 `special.lua` 放在资源根目录的 `expansions/script/`。宿主需把完整选项传给 `start_duel`，并能通过脚本读取回调读取该路径。带 `0x400` 时核心加载该脚本，缺脚本会报错。
-- **历史录像**。没有相应选项位的录像沿用原规则。用旧录像的原版本卡库、脚本及内核可减少基线差异。原版客户端忽略 `0x400` 时，候选操作可能不同，具体录像可能在受影响的操作处失步。
+### 安装补丁
+
+- **经典 YGOPro**。解压对应架构的 Windows 产物，将 `YGOPro.exe` 重命名为 `YGOPro先攻抽卡.exe`，放入现有客户端根目录，双击即可启动。原有的 `YGOPro.exe` 可以继续保留。
+- **YGOPro2 或 MDPro3**。从上表两个独立核心项目中选择与当前客户端内核、ABI 和位数匹配的 `ocgcore.dll`。先关闭客户端并备份原 DLL，再用下载的 DLL 替换下表中的文件。若客户端无法启动，可恢复原 DLL。
+
+| 客户端 | 要替换的文件 |
+| --- | --- |
+| YGOPro2 | `YGOPro2\YGOPro2_Data\Plugins\ocgcore.dll` |
+| MDPro3 | `MDPro3\MDPro3_Data\Plugins\x86_64\ocgcore.dll` |
+
+### 播放合服录像
+
+从同一次构建下载 `ftd-replay-rule`，把其中的 `special.lua` 放入客户端资源根目录的 `expansions/script/`，供带 `0x400` 的录像使用。回放还需要同版本的 `cards.cdb`、基础 `script/` 和 TTT-MIX 扩展脚本，可从合服部署的资源目录复制。经典 YGOPro 请在 `system.conf` 中设置 `prefer_expansion_script = 1`，再把录像放入 `replay/`。独立内核要求宿主把完整选项传给 `start_duel` 并支持读取扩展脚本。没有对应选项位的历史录像仍按原规则回放，请继续使用该录像配套的内核和资源。
 
 三个项目每六小时检查更新。经典客户端跟随 Fluorohydride 客户端及合服资源，mycard 独立核心跟随合服的版本锁和补丁，nanahira 独立核心从 GitHub 镜像检查更新。nanahira 切换镜像时确认其包含锁定提交 `db8450d`，且同步只接受当前基线的后继提交。 [nanahira GitHub 镜像](https://github.com/purerosefallen/ygopro-core/tree/master)
 
@@ -164,7 +174,7 @@ journalctl --user -u ygopro-ftd-mycard -f
 - 验证默认表拒绝冰霜腕龙、第三表允许该卡，区分禁限表错误与缺卡错误。检查服务器存档与客户端收到的 YRP 逐字节一致，重放种子、卡组及全部操作。额外以 `DR35` 将牌库抽空，核对录像胜方与胜因。最后检查 WindBot 能进房并准备。
 - 直接在客户端验收录像时，将一份 FTD YRP 放入配套客户端的 `replay/`，启用扩展脚本优先，观察双方起手 5 张，先攻在第一个抽卡阶段变成 6 张，再核对后续操作和结局。
 
-早期 Windows 验收记录列出了样例录像的预期结果。当前 Compose、Debian 和 Ubuntu 的结果以集成工作流为准。 [样例验收记录](docs/validation.md) · [线上集成记录](https://github.com/Abosulte/ygopro-ftd/actions/workflows/integration.yml)
+早期 Windows 验收记录列出了样例录像的预期结果。当前 Compose、Debian 和 Ubuntu 的结果以集成工作流为准。 [样例验收记录](docs/validation.md) · [线上集成记录](https://github.com/Abosulte/ygopro-ftd/actions)
 
 初始配置来自 [config/default.json](config/default.json)。首次启动随机生成 `admin` 密码。升级启动时补齐配置中缺失的默认键，保留已有键值。默认模板缺失时，已有实例可用保存的配置启动，并跳过补齐。需要采用某个已有键的新默认值时，可先删除该键再重启。管理接口使用 srvpro 原有 `/api/getrooms`、`/api/message` 等路径，认证参数为 `username` 与 `pass`。密码会出现在查询串中，建议通过本机、SSH 隧道或受保护的反代访问，避免记录敏感查询串。认证和牌局历史不沿用旧 srvpro2 数据库。
 
