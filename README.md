@@ -42,7 +42,7 @@
 
 ## GitHub 构建取源
 
-构建按 `upstream.lock` 获取并校验完整提交。ygopro server 优先使用 [mycard/ygopro 的 GitHub 镜像](https://github.com/mycard/ygopro/tree/server)。当前 srvpro 和 WindBot 的锁定提交由本项目的 [srvpro 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/srvpro) 和 [WindBot 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/windbot) 保留。取不到时再尝试对应的 mycard GitHub 仓库。内核、基础脚本和 TTT-MIX 继续从原 GitHub 仓库取得。
+构建直接从 [mycard/srvpro](https://github.com/mycard/srvpro)、[mycard/ygopro](https://github.com/mycard/ygopro/tree/server) 和 [mycard/WindBot](https://github.com/mycard/windbot) 获取版本锁指定的提交，校验完整 SHA 后应用本项目补丁。内核、基础脚本和 TTT-MIX 从各自的 GitHub 仓库取得。
 
 定时更新只查询 GitHub 上的 mycard 和 TTT-MIX 上游分支。若分支落后于当前锁定提交或历史分叉，继续使用已锁版本。只有 GitHub 分支包含当前提交并继续向前推进时，才会生成候选版本。候选仍需通过构建和验收，再提交 PR。
 

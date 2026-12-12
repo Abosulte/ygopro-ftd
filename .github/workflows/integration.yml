@@ -1,7 +1,6 @@
 name: 408 integration
 on:
   push:
-    branches-ignore: ["upstream-mirror/**"]
   pull_request:
   workflow_dispatch:
 

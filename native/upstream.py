@@ -51,25 +51,12 @@ def checkout(directory, key, rev, *paths):
     if any(directory.iterdir()):
         raise ValueError(f"Expected empty directory: {directory}")
     git(directory, "init", "-q")
-    url = REPOS[key][0]
-    mirrors = [url]
-    if key in ("SRVPRO", "WINDBOT"):
-        mirrors.insert(0, "https://github.com/Abosulte/ygopro-ftd.git")
-    git(directory, "remote", "add", "origin", mirrors[0])
+    git(directory, "remote", "add", "origin", REPOS[key][0])
     flags = []
     if paths:
         git(directory, "sparse-checkout", "set", "--no-cone", *paths)
         flags.append("--filter=blob:none")
-    for index, mirror in enumerate(mirrors):
-        if index:
-            print(f"Retrying the same {key} commit via {mirror}", flush=True)
-            git(directory, "remote", "set-url", "origin", mirror)
-        try:
-            git(directory, "fetch", "-q", "--depth=1", *flags, "origin", sha(rev), remote=True)
-            break
-        except subprocess.CalledProcessError:
-            if index == len(mirrors) - 1:
-                raise
+    git(directory, "fetch", "-q", "--depth=1", *flags, "origin", sha(rev), remote=True)
     git(directory, "checkout", "-q", "--detach", "FETCH_HEAD", remote=True)
     if git(directory, "rev-parse", "HEAD") != rev:
         raise ValueError(f"{key} commit mismatch")
