@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,6 +87,37 @@ class OperationsTest(unittest.TestCase):
                                 check=True, capture_output=True, text=True)
         self.assertTrue((self.root / ".native/current/upstream.lock").is_file())
         self.assertIn("清理旧版本失败", result.stderr)
+
+    @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
+    def test_stop_clears_running_pointer_and_verify_rejects_stale_link(self):
+        native = self.root / "native"
+        native.mkdir()
+        for name in ("run.sh", "verify.sh"):
+            shutil.copyfile(ROOT / "native" / name, native / name)
+        state = self.root / ".native"
+        release = state / "release-00000001"
+        release.mkdir(parents=True)
+        ready = release / "ready"
+        (release / "start.sh").write_text(f'touch "{ready}"\nexec sleep 30\n')
+        (release / "check.sh").write_text("exit 0\n")
+        (state / "current").symlink_to(release, target_is_directory=True)
+        running = state / "running"
+        with subprocess.Popen(["bash", "native/run.sh"], cwd=self.root) as server:
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(ready.exists())
+                self.assertTrue(running.is_symlink())
+                subprocess.run(["bash", "native/verify.sh"], cwd=self.root, check=True)
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+                server.wait(timeout=5)
+        self.assertFalse(running.is_symlink())
+        running.symlink_to(release, target_is_directory=True)
+        result = subprocess.run(["bash", "native/verify.sh"], cwd=self.root, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
 
     @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
     def test_docker_failed_switch_restores_old_image_and_ports(self):

@@ -17,6 +17,14 @@ trap 'exit 143' TERM
 bash native/build.sh "$release/source" "$release"
 exec 8>.native/state.lock
 flock 8
+# An abrupt stop cannot run the service's EXIT trap. Reclaim its stale pointer
+# only if no service or service startup holds the run lock.
+(
+    exec 7>.native/run.lock
+    if flock -n 7 && [[ -L .native/running ]]; then
+        rm -f -- .native/running
+    fi
+)
 old=$(realpath -e .native/current 2>/dev/null || true)
 ln -s ../mycard "$release/state"
 ln -s "$release" "$release/next"

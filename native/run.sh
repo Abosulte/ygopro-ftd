@@ -9,4 +9,19 @@ release=$(realpath -e .native/current)
 ln -s "$release" "$release/running-$$"
 mv -Tf "$release/running-$$" .native/running
 exec 8>&-
-exec bash "$release/start.sh"
+clear_running() {
+    # The run lock stays held until this process exits.
+    if [[ .native/running -ef $release ]]; then rm -f -- .native/running; fi
+}
+stop() {
+    local status=$1
+    kill -TERM "$server_pid" 2>/dev/null || true
+    wait "$server_pid" || true
+    exit "$status"
+}
+trap clear_running EXIT
+bash "$release/start.sh" &
+server_pid=$!
+trap 'stop 130' INT
+trap 'stop 143' TERM
+wait "$server_pid"
