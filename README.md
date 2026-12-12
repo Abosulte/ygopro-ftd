@@ -16,7 +16,7 @@
 
 ## 卡库、脚本和禁限表
 
-卡库是 [mycard/ygopro 的 server 分支](https://code.moenext.com/mycard/ygopro/-/tree/server) 随版本提供的官方全卡库 `cards.cdb`。基础脚本与内核沿用该提交的两个子模块。只从 [TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) 取 `script/` 和 `lflist.conf`。两者仅安装到 `ygopro/expansions/script/` 和 `ygopro/expansions/lflist.conf`。原始 `ygopro/script/`、`ygopro/lflist.conf` 与 `ygopro/cards.cdb` 均原样保留。引擎优先查找扩展脚本，找不到时使用基础脚本。禁限表也是扩展在前、原表在后。
+卡库是 [mycard/ygopro 的 server 分支](https://github.com/mycard/ygopro/tree/server) 随版本提供的官方全卡库 `cards.cdb`。基础脚本与内核沿用该提交的两个子模块。只从 [TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) 取 `script/` 和 `lflist.conf`。两者仅安装到 `ygopro/expansions/script/` 和 `ygopro/expansions/lflist.conf`。原始 `ygopro/script/`、`ygopro/lflist.conf` 与 `ygopro/cards.cdb` 均原样保留。引擎优先查找扩展脚本，找不到时使用基础脚本。禁限表也是扩展在前、原表在后。
 
 | 选择方式 | 使用的禁限表 |
 | --- | --- |
@@ -31,20 +31,20 @@
 
 | 上游项目 | 在本项目中的用途 |
 | --- | --- |
-| [mycard/srvpro](https://code.moenext.com/mycard/srvpro) | 房间管理、断线重连、观战、录像及管理接口 |
-| [mycard/ygopro（server 分支）](https://code.moenext.com/mycard/ygopro/-/tree/server) | 原生决斗进程及其配套的全卡库、原版禁限表 |
+| [mycard/srvpro](https://github.com/mycard/srvpro) | 房间管理、断线重连、观战、录像及管理接口 |
+| [mycard/ygopro（server 分支）](https://github.com/mycard/ygopro/tree/server) | 原生决斗进程及其配套的全卡库、原版禁限表 |
 | [mycard/ygopro-core](https://github.com/mycard/ygopro-core) | 原生决斗内核，本项目在此加入首回合抽卡选项 |
 | [mycard/ygopro-scripts](https://github.com/mycard/ygopro-scripts) | 与决斗内核配套的基础卡片脚本 |
 | [MasterYuten/ygo_TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) | 安装在 `expansions/` 下的扩展脚本与禁限表 |
-| [mycard/WindBot](https://code.moenext.com/mycard/windbot) | AI 对手与默认的 Chaos408 牌组 |
+| [mycard/WindBot](https://github.com/mycard/windbot) | AI 对手与默认的 Chaos408 牌组 |
 
 上述组件的提交版本记录在 [upstream.lock](upstream.lock)。构建还直接使用 [Node.js](https://nodejs.org/) 运行 srvpro、[Lua](https://www.lua.org/) 执行卡片脚本，以及 [Mono](https://www.mono-project.com/) 编译和运行 WindBot。
 
 ## GitHub 构建取源
 
-构建按 `upstream.lock` 获取并校验完整提交。ygopro server 优先使用 [mycard/ygopro 的 GitHub 镜像](https://github.com/mycard/ygopro/tree/server)。当前 srvpro 和 WindBot 的锁定提交由本项目的 [srvpro 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/srvpro) 和 [WindBot 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/windbot) 保留。取不到时再尝试对应的官方镜像或 Moenext。内核、基础脚本和 TTT-MIX 继续从原 GitHub 仓库取得。
+构建按 `upstream.lock` 获取并校验完整提交。ygopro server 优先使用 [mycard/ygopro 的 GitHub 镜像](https://github.com/mycard/ygopro/tree/server)。当前 srvpro 和 WindBot 的锁定提交由本项目的 [srvpro 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/srvpro) 和 [WindBot 镜像分支](https://github.com/Abosulte/ygopro-ftd/tree/upstream-mirror/windbot) 保留。取不到时再尝试对应的 mycard GitHub 仓库。内核、基础脚本和 TTT-MIX 继续从原 GitHub 仓库取得。
 
-定时更新仍以 Moenext 的 srvpro、ygopro 和 WindBot 分支为准。新提交若在 GitHub 尚不可用且构建环境访问 Moenext 失败，候选更新会停在验收阶段。维护者可从能访问上游的环境将该原始提交同步到对应镜像分支，再重新运行更新检查。镜像同步保留原提交 SHA，部署版本由审核合并后的版本锁决定。
+定时更新只查询 GitHub 上的 mycard 和 TTT-MIX 上游分支。若分支落后于当前锁定提交或历史分叉，继续使用已锁版本。只有 GitHub 分支包含当前提交并继续向前推进时，才会生成候选版本。候选仍需通过构建和验收，再提交 PR。
 
 ## Docker 一键部署
 
@@ -67,7 +67,7 @@ bash deploy.sh
 bash verify.sh
 ```
 
-主机需要 Linux、Bash、flock、Docker Engine 和支持 `up --wait` 的 Compose v2。构建需访问 Docker Hub、Debian 软件源、GitHub、Moenext、nodejs.org、lua.org 和 npm。构建会编译原生引擎及 WindBot，执行上游测试，并用内核检查卡片脚本初始化。容器以普通用户运行。
+主机需要 Linux、Bash、flock、Docker Engine 和支持 `up --wait` 的 Compose v2。构建需访问 Docker Hub、Debian 软件源、GitHub、nodejs.org、lua.org 和 npm。构建会编译原生引擎及 WindBot，执行上游测试，并用内核检查卡片脚本初始化。容器以普通用户运行。
 
 | 项目 | 默认值 | 用途 |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ docker compose --env-file .state/mycard.env exec srvpro cat state/config/admin_u
 cat .native/mycard/config/admin_user.json
 ```
 
-默认将完整 YRP 文件持久化，比赛仍在结束后向玩家发送各局录像。启用上游云录像、对局日志检索及赛事后台时需按 [srvpro 上游](https://code.moenext.com/mycard/srvpro) 另配 MySQL、相应模块和管理员权限。当前部署不自动迁移旧数据库或开启公网后台。
+默认将完整 YRP 文件持久化，比赛仍在结束后向玩家发送各局录像。启用上游云录像、对局日志检索及赛事后台时需按 [srvpro 上游](https://github.com/mycard/srvpro) 另配 MySQL、相应模块和管理员权限。当前部署不自动迁移旧数据库或开启公网后台。
 
 ## 升级和回退
 

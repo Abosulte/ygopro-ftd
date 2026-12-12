@@ -83,6 +83,19 @@ class UpdateTests(unittest.TestCase):
             propose.main()
         self.assertFalse(self.calls)
 
+    def test_lagging_mirror_keeps_lock(self):
+        lock = propose.LOCK
+        old = upstream.read_lock(lock)
+        def branch_head(_, *args, **kwargs):
+            url = args[-2]
+            key = next(k for k, (source, _) in upstream.REPOS.items() if source == url)
+            return ("a" * 40 if key == "SRVPRO" else old[key]) + "\t" + args[-1]
+        with patch.object(upstream, "LOCK", lock), patch.object(upstream, "git", branch_head), \
+                patch.object(upstream, "advances", return_value=False) as check:
+            upstream.update()
+        check.assert_called_once()
+        self.assertEqual(upstream.read_lock(lock), old)
+
     def test_gitlinks_owned_by_server(self):
         lock = upstream.read_lock(upstream.LOCK)
         def git(_, *args):

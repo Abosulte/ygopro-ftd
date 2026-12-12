@@ -10,12 +10,12 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "upstream.lock"
 REPOS = {
-    "SRVPRO": ("https://code.moenext.com/mycard/srvpro.git", "master"),
-    "YGOPRO": ("https://code.moenext.com/mycard/ygopro.git", "server"),
+    "SRVPRO": ("https://github.com/mycard/srvpro.git", "master"),
+    "YGOPRO": ("https://github.com/mycard/ygopro.git", "server"),
     "CORE": ("https://github.com/mycard/ygopro-core", "master"),
     "SCRIPT": ("https://github.com/mycard/ygopro-scripts", "master"),
     "TTT": ("https://github.com/MasterYuten/ygo_TTT-MIX.git", "main"),
-    "WINDBOT": ("https://code.moenext.com/mycard/windbot.git", "master"),
+    "WINDBOT": ("https://github.com/mycard/windbot.git", "master"),
 }
 LINKS = {"CORE": "ocgcore", "SCRIPT": "script"}
 
@@ -52,14 +52,9 @@ def checkout(directory, key, rev, *paths):
         raise ValueError(f"Expected empty directory: {directory}")
     git(directory, "init", "-q")
     url = REPOS[key][0]
-    # Branch discovery uses REPOS. Builds prefer GitHub for exact commits.
-    if key == "YGOPRO":
-        mirrors = ["https://github.com/mycard/ygopro.git", url]
-    elif key in ("SRVPRO", "WINDBOT"):
-        mirrors = ["https://github.com/Abosulte/ygopro-ftd.git",
-                   "https://github.com/mycard/" + url.rsplit("/", 1)[1], url]
-    else:
-        mirrors = [url]
+    mirrors = [url]
+    if key in ("SRVPRO", "WINDBOT"):
+        mirrors.insert(0, "https://github.com/Abosulte/ygopro-ftd.git")
     git(directory, "remote", "add", "origin", mirrors[0])
     flags = []
     if paths:
@@ -91,6 +86,26 @@ def gitlinks(server):
     return result
 
 
+def advances(directory, url, branch, current, head):
+    """A lagging or diverged GitHub mirror must never move the lock backward."""
+    directory.mkdir()
+    git(directory, "init", "-q")
+    git(directory, "fetch", "-q", "--filter=blob:none", url, "refs/heads/" + branch, remote=True)
+    if git(directory, "rev-parse", "FETCH_HEAD") != head:
+        raise ValueError("Branch changed during update check. Retry on the new head.")
+    result = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", current, head],
+        cwd=directory, capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"},
+    )
+    if result.returncode in (0, 1):
+        return result.returncode == 0
+    # Fetching full branch history includes all ancestors of head. An absent
+    # current commit means this mirror has not caught up to the deployed pin.
+    if result.returncode == 128 and "Not a valid commit name" in result.stderr:
+        return False
+    result.check_returncode()
+
+
 def update():
     locks = read_lock(LOCK)
     with tempfile.TemporaryDirectory() as temp:
@@ -101,7 +116,12 @@ def update():
             if key in LINKS:
                 print(f"{key} branch {head}, server gitlink {locks[key]}")
                 continue
-            if key == "YGOPRO" and head != locks[key]:
+            if head == locks[key]:
+                continue
+            if not advances(Path(temp) / key, url, branch, locks[key], head):
+                print(f"{key} GitHub head {head} does not descend from {locks[key]}; keeping pin")
+                continue
+            if key == "YGOPRO":
                 checkout(server, key, head, "/.gitmodules")
                 locks.update(gitlinks(server))
             locks[key] = head
