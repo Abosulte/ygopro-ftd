@@ -29,8 +29,8 @@
 | `ygopro/lflist.conf` | `3d393b93863a39cde7725a95b0859c5c315e103c378beec7c12bfadefc8f4989` |
 | `ygopro/expansions/lflist.conf` | `65e8dbd55a69ecf80804526dad9866e8c54eb1ba0273f4a377b76fae0582ed26` |
 
-## 仍需在目标环境确认
+## 本次 Windows 验收的范围
 
-- 本机没有 Docker Engine 或可用的 Linux 子系统。已检查 Compose 配置、Bash 语法和 Actions 工作流。容器构建、Linux 原生安装与 Mono 运行由集成工作流验证。
+- 当时的本机环境没有 Docker Engine 或可用的 Linux 子系统。后续的 Compose、Debian 和 Ubuntu 验收可查阅 [集成工作流](https://github.com/Abosulte/ygopro-ftd/actions/workflows/integration.yml)。
 - 上游五个 JS 测试文件中四个通过，`deck-delete.test.js` 在 Windows 创建符号链接时报 `EPERM`。Linux 构建保留了完整测试命令。
-- 未使用图形客户端，也未连接外部 MySQL。两个 GitHub 工作流尚未发布，本地用五个离线测试覆盖了版本校验及 PR 更新逻辑。
+- 未使用图形客户端，也未连接外部 MySQL。当时在本地以离线测试覆盖版本校验及 PR 更新逻辑。
