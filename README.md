@@ -1,66 +1,60 @@
-# YGOPro 普通房与先攻抽卡合服 · mycard/srvpro
+# YGOPro FTD 合服
 
-[FTD 补丁使用指南](docs/clients.md) · [Docker 部署](#docker-一键部署) · [Linux 原生部署](#linux-原生源码部署) · [验证、管理和录像](#验证管理和录像) · [升级和回退](#升级和回退)
+[![集成测试](https://github.com/Abosulte/ygopro-ftd/actions/workflows/integration.yml/badge.svg?branch=main)](https://github.com/Abosulte/ygopro-ftd/actions/workflows/integration.yml)
+[![License](https://img.shields.io/badge/license-GPL--2.0-blue.svg)](LICENSE)
 
-同一个 TCP 端口可同时开普通、FTD、比赛和双打房。默认端口 **4088**。双方填写**完全相同的房间密码**，包括井号前的参数。普通房与 FTD 房可以使用同一个数字后缀。
+在同一个 YGOPro 服务端开普通房、先攻抽卡房、比赛和双打房。FTD（First Turn Draw）按房间启用。默认双方起手仍为 **5 张**，开启 FTD 后，先攻在第一个抽卡阶段抽 1 张。
 
-| 房间密码 | 规则 | 先攻第一次抽卡阶段 |
+[加入房间](#加入房间) · [客户端与回放](docs/clients.md) · [快速部署](#快速部署) · [升级和回退](#升级和回退) · [架构与开发](docs/architecture.md)
+
+## 加入房间
+
+使用协议 **4962**（`0x1362`）的客户端，连接服主提供的地址和 TCP 端口（默认 **4088**）。所有玩家填写**完全相同的房间密码**，包括 `#` 前面的参数。
+
+| 房间密码 | 模式 | 先攻第一次抽卡阶段 |
 | --- | --- | --- |
-| `111` | 大师规则 2020 | 不抽 |
-| `FTD#111` | 大师规则 2020 | 抽 1 张 |
-| `FTD,M#111` | 比赛 | 每小局抽 1 张 |
+| `111` | 普通单局，大师规则 2020 | 不抽 |
+| `FTD#111` | 先攻抽卡单局 | 抽 1 张 |
+| `FTD,M#111` | 三局两胜 | 每小局抽 1 张 |
 | `T,FTD#123` | 四人双打 | 先攻队首回合抽 1 张 |
 | `MR1#111` | 大师规则 1 | 规则本身允许抽 1 张 |
+| `AI#Chaos408` | 与 WindBot 对战 | 按 AI 房规执行 |
 
-起手仍是 5 张。房规区必须用 `#` 与房名分隔，无井号的名称走普通房名处理。`FTD` 只匹配第一个 `#` 前的独立参数，支持中英文逗号和大小写，如 `ftd，t#123`。`FTD`、`NOTFTD#111`、`M#FTD` 都不启用该选项。`AI#Chaos408` 可呼叫 WindBot。
+`111` 与 `FTD#111` 是两个独立房间。房规只取第一个 `#` 前的独立参数，支持大小写和中英文逗号，如 `ftd，t#123`。`FTD`、`NOTFTD#111`、`M#FTD` 均不会开启先攻抽卡。
+
+需要现场选牌组卡时，请连接 [2Pick 轮抽服](https://github.com/Abosulte/ygopro-2pick-408)（默认 4082）。
+
+### 禁限表和区域规则
+
+| 房间密码 | 禁限表 |
+| --- | --- |
+| `111` 或 `LF1#111` | 2006.3.1 |
+| `LF2#111` | 2005.4.1 TCG |
+| `LF3,FTD#111` | 2007.9.1，同时开启先攻抽卡 |
+| 从 `LF4#111` 开始 | mycard 原版禁限表，顺序由锁定版本决定 |
+
+`LF` 只选择禁限表。卡片能否使用还取决于发行范围和组卡规则。srvpro 支持 `NC` 跳过卡组检查、`NF` 关闭禁限表，正式比赛请约定并核对完整房规。
+
+所有房间都通过 [special.lua](expansions/script/special.lua) 禁用两个共享额外怪兽区。主怪兽区保留，其他召唤条件仍由大师规则与卡片效果决定。
 
 ## FTD 补丁使用指南
 
-联机需要协议 `0x1362`。播放录像需要支持 `0x200` 首抽和 `0x400` 区域规则的内核，以及配套卡库和脚本。下载入口、ABI、各客户端安装目录及 MDPro3 打包方法见[客户端与回放指南](docs/clients.md)。
+联机时由服务器执行房规。播放 YRP2 录像时，客户端内核需要识别 `0x200`（先攻首抽）和 `0x400`（禁用额外怪兽区），并加载匹配的卡库、基础脚本、扩展脚本和区域规则。旧录像没有 `0x400` 时沿用原规则。
 
-## 卡库、脚本和禁限表
+[下载内核和安装补丁](docs/clients.md) · [经典 YGOPro、YGOPro2 与 MDPro3 回放配置](docs/clients.md#播放合服录像)
 
-卡库是 [mycard/ygopro 的 server 分支](https://github.com/mycard/ygopro/tree/server) 随版本提供的官方全卡库 `cards.cdb`。基础脚本与内核沿用该提交的两个子模块。只从 [TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) 取 `script/` 和 `lflist.conf`。两者仅安装到 `ygopro/expansions/script/` 和 `ygopro/expansions/lflist.conf`。原始 `ygopro/script/`、`ygopro/lflist.conf` 与 `ygopro/cards.cdb` 均原样保留。引擎优先查找扩展脚本，找不到时使用基础脚本。禁限表也是扩展在前、原表在后。
+## 快速部署
 
-| 选择方式 | 使用的禁限表 |
-| --- | --- |
-| 默认或 `LF1#111` | 2006.3.1 |
-| `LF2#111` | 2005.4.1 TCG |
-| `LF3,FTD#111` | 2007.9.1，开启首抽 |
-| `LF4#111` 起 | mycard 原版禁限表，顺序以所锁版本为准 |
+以下两种方式共用 [构建脚本](native/build.sh) 和 [上游版本锁](upstream.lock)。首次构建需联网访问 GitHub、nodejs.org、lua.org 和 npm。对外开放游戏 TCP 端口即可，管理 HTTP 默认仅供本机访问。
 
-卡片能否使用由所选禁限表、卡片发行范围和组卡规则共同判定。`LF` 只选表，沿用 srvpro 的其他房规。上游允许指定 `NC` 跳过卡组检查、`NF` 关闭禁限表，AI 房也有自己的规则。公开约战请约定完整密码，正式赛事需限制可用房规。
+| 方式 | 所需环境 | 日常管理 |
+| --- | --- | --- |
+| [Docker](#docker-一键部署) | Linux、Git、Bash、`flock`、Docker Engine、支持 `--wait` 的 Compose v2 | Compose，状态保存在命名卷中 |
+| [Linux 原生](#linux-原生源码部署) | Debian 12 或 Ubuntu 22.04 / 24.04，x86_64 或 aarch64 | 前台或 systemd 用户服务 |
 
-## 额外怪兽区域
+### Docker 一键部署
 
-所有房间均通过 [special.lua](expansions/script/special.lua) 禁用双方视角下的两个共享额外怪兽区域。普通、FTD、比赛和双打使用同一条规则，主怪兽区保留，其他召唤条件仍由当前大师规则和卡片效果决定。构建将脚本安装到 `ygopro/expansions/script/special.lua`，每小局开局时加载一次。规则参考 [408 轮抽服的实现](https://github.com/Abosulte/ygopro-2pick-408/blob/main/port_2pick.py)。
-
-新建 YRP2 通过 `0x400` 标记录像需要这条规则，与 FTD 的 `0x200` 独立。内核只在收到 `0x400` 时加载该脚本，因此旧录像继续按原规则解析。各客户端的资源安装位置见[播放合服录像](#播放合服录像)。
-
-## 开源项目与致谢
-
-| 上游项目 | 在本项目中的用途 |
-| --- | --- |
-| [mycard/srvpro](https://github.com/mycard/srvpro) | 房间管理、断线重连、观战、录像及管理接口 |
-| [mycard/ygopro（server 分支）](https://github.com/mycard/ygopro/tree/server) | 原生决斗进程及其配套的全卡库、原版禁限表 |
-| [mycard/ygopro-core](https://github.com/mycard/ygopro-core) | 原生决斗内核，本项目在此加入首回合抽卡选项 |
-| [mycard/ygopro-scripts](https://github.com/mycard/ygopro-scripts) | 与决斗内核配套的基础卡片脚本 |
-| [MasterYuten/ygo_TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) | 安装在 `expansions/` 下的扩展脚本与禁限表 |
-| [mycard/WindBot](https://github.com/mycard/windbot) | AI 对手与默认的 Chaos408 牌组 |
-
-上述组件的提交版本记录在 [upstream.lock](upstream.lock)。构建还直接使用 [Node.js](https://nodejs.org/) 运行 srvpro、[Lua](https://www.lua.org/) 执行卡片脚本，以及 [Mono](https://www.mono-project.com/) 编译和运行 WindBot。
-
-## GitHub 构建取源
-
-构建直接从 [mycard/srvpro](https://github.com/mycard/srvpro)、[mycard/ygopro](https://github.com/mycard/ygopro/tree/server) 和 [mycard/WindBot](https://github.com/mycard/windbot) 获取版本锁指定的提交，校验完整 SHA 后应用本项目补丁。内核、基础脚本和 TTT-MIX 从各自的 GitHub 仓库取得。
-
-定时检查只为有效的上游变更生成候选。版本锁、资源过滤和 PR 验收流程见[自动跟进上游](docs/architecture.md#自动跟进上游)。
-
-## Docker 一键部署
-
-在 Linux 主机上准备 Git、Bash、`flock`、Docker Engine 和支持 `up --wait` 的 Docker Compose v2。运行账户需要能调用 Docker。构建需访问 Docker Hub、Debian 软件源、GitHub、nodejs.org、lua.org 和 npm。
-
-首次部署直接克隆 GitHub 默认分支，构建并启动服务，随后执行验收。
+运行账号需要能调用 Docker。构建还需访问 Docker Hub 和 Debian 软件源。脚本先在独立容器试跑，再切换正式服务。
 
 ```bash
 git clone https://github.com/Abosulte/ygopro-ftd.git
@@ -68,33 +62,11 @@ cd ygopro-ftd
 bash deploy.sh && bash verify.sh
 ```
 
-已有本项目的 Git 工作区时，在仓库根目录运行最后一行即可。默认通过服务器 IP 或域名的 TCP **4088** 端口连接。如果从公网访问，请按需放行游戏端口。默认管理端口仅绑定宿主机回环地址。
+在仓库根目录执行 `docker compose --env-file .state/mycard.env ps`，检查 `srvpro` 为 `healthy`。更改端口、查看日志或恢复端口快照见 [Docker 配置](docs/operations.md#docker-配置)。
 
-| 项目 | 默认值 | 用途 |
-| --- | --- | --- |
-| `GAME_PORT` | 4088 | 客户端 TCP |
-| `WS_PORT` | 7912 | srvpro 的 Neos WebSocket |
-| `API_PORT` | 7922 | srvpro HTTP 管理接口 |
-| `API_HOST_BIND` | 127.0.0.1 | 宿主机管理接口发布地址，兼容旧 `API_BIND` |
-| `WS_BIND` | 0.0.0.0 | 宿主机 WebSocket 发布地址，同机代理可改为 `127.0.0.1` |
-| `JOBS` | 4 | 编译并行度 |
+### Linux 原生源码部署
 
-容器内服务监听 `0.0.0.0`，管理接口默认只发布到宿主机回环。`deploy.sh` 使用显式环境变量和 `.state/mycard.env`，不读取工作目录的 `.env`。并行验收时三个端口都要避开旧服。
-
-脚本先在独立容器运行完整房间验收。正式切换后检查 HTTP 房间列表、游戏和已启用的本地监听端口，再实际入房，成功后才更新 `.state/mycard.env`。自动回退只处理镜像和容器配置。共享卷里的写入需依靠[升级前备份](#升级和回退)恢复，部署结束后单独执行 `verify.sh` 不会触发回退。切换失败时尝试恢复原镜像和端口；自动恢复失败时保留 `.state/mycard.env.next` 供排查。如果已有容器但环境文件丢失，部署会在构建或修改容器前停止。用 `docker compose --env-file /dev/null ps -a` 和 `docker inspect <容器 ID>` 核对实际镜像与端口后恢复该文件。本版端口固定，冲突时需指定空闲端口。新 Compose 项目名为 `ygopro-ftd-mycard`，单独使用 `state` 命名卷。
-
-```bash
-GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 JOBS=2 bash deploy.sh
-bash verify.sh
-docker compose --env-file .state/mycard.env ps
-docker compose --env-file .state/mycard.env logs --tail 100 srvpro
-# 等旧服房间结束、释放端口后切换
-GAME_PORT=4088 WS_PORT=7912 API_PORT=7922 bash deploy.sh
-```
-
-## Linux 原生源码部署
-
-目标环境为 Debian 12、Ubuntu 22.04 或 Ubuntu 24.04，Linux x86_64 / aarch64。Ubuntu 需启用 Universe。管理员一次性安装依赖。
+管理员一次性安装构建工具和系统库。Ubuntu 需要启用 Universe。
 
 ```bash
 sudo apt-get update
@@ -102,7 +74,7 @@ sudo apt-get install -y git ca-certificates curl python3 xz-utils util-linux \
   build-essential cmake libsqlite3-dev libevent-dev mono-devel mono-xbuild
 ```
 
-使用普通服务账户克隆项目并在仓库根目录构建。已克隆时进入仓库后执行最后一行。构建脚本会下载并校验 Node.js、Lua 和 XZ Utils 5.8.5，并为服务器和录像验证工具静态链接 liblzma。系统仍需 `xz-utils` 命令用于解包。
+用普通服务账号构建并在前台启动。脚本下载并校验 Node.js 24.22.3、Lua 5.4.8 和 XZ 5.8.5。服务使用版本目录里的 Node，Lua 和 liblzma 随引擎编译。系统 `xz-utils` 用于解包。
 
 ```bash
 git clone https://github.com/Abosulte/ygopro-ftd.git
@@ -110,159 +82,31 @@ cd ygopro-ftd
 bash deploy-source.sh && bash native/run.sh
 ```
 
-另开终端进入同一目录执行 `bash native/verify.sh`。原生启动默认使用上表端口，另有仅监听本机的 `WINDBOT_PORT=2399`。原生 HTTP 和已启用的 HTTPS 共用 `API_BIND`，默认 `127.0.0.1`。HTTPS 端口可用 `HTTPS_PORT` 指定。Neos 使用 `NEOS_BIND`，默认跟随 `GAME_BIND`。关闭 Neos、HTTPS 或本地 WindBot 后不再为它们预留原生端口。环境变量每次启动生效，长期配置可写入 systemd。
-
-```bash
-GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 WINDBOT_PORT=12399 bash native/run.sh
-```
-
-长期运行可使用以下用户服务。示例假设项目目录为 `~/ygopro-ftd`，先停止前台实例。
-
-```bash
-mkdir -p ~/.config/systemd/user
-cat > ~/.config/systemd/user/ygopro-ftd-mycard.service <<'UNIT'
-[Unit]
-Description=YGOPro mycard FTD
-After=network.target
-
-[Service]
-WorkingDirectory=%h/ygopro-ftd
-ExecStart=/bin/bash %h/ygopro-ftd/native/run.sh
-Restart=on-failure
-RestartSec=5
-KillMode=control-group
-UMask=0077
-
-[Install]
-WantedBy=default.target
-UNIT
-systemctl --user daemon-reload
-systemctl --user enable --now ygopro-ftd-mycard
-sudo loginctl enable-linger "$(id -un)"
-journalctl --user -u ygopro-ftd-mycard -f
-```
+另开终端进入同一仓库，运行 `bash native/verify.sh`。长期运行可按 [systemd 用户服务](docs/operations.md#systemd-用户服务) 配置开机启动。
 
 ## 验证、管理和录像
 
-默认构建会生成 `check-core`。开发时可指定 `BUILD_TESTING=OFF` 只构建服务端组件，此时完整验收需要重新启用该工具。直接用系统 liblzma 配置 CMake 时，缺少 `LZMA1EXT` 会提示并跳过工具，仍可编译服务器。
-
-两种安装均使用同一套依据默认房规、禁限表、管理员账户和录像设置的验收。自定义实例可使用独立的默认配置环境做回归。全量卡片脚本初始化检查在每次构建时运行。需要独立复查运行环境时，使用 `AUDIT_CARDS=1 bash verify.sh` 或 `AUDIT_CARDS=1 bash native/verify.sh`。默认使用随机后缀，创建真实房间并留下测试录像。仅在隔离验收环境中使用 `EXACT_ROOMS=1 bash verify.sh` 或 `EXACT_ROOMS=1 bash native/verify.sh`，这会占用表中的示例房名。请先于玩家接入执行。
-
-- 验证端口、管理接口房间列表、并发开房、五张起手、第一回合到主阶段的抽卡消息、比赛第二局、四人双打和观战。
-- 普通与 FTD 房断开当前玩家，按原身份、密码、卡组重进，核对手牌和待操作消息。默认重连窗口 180 秒。普通远程身份依赖原 IP 与玩家名，代理和认证场景沿用上游逻辑。
-- 验证默认表拒绝冰霜腕龙、第三表允许该卡，区分禁限表错误与缺卡错误。检查服务器存档与客户端收到的 YRP 逐字节一致，重放种子、卡组及全部操作。额外以 `DR35` 将牌库抽空，核对录像胜方与胜因。最后检查 WindBot 能进房并准备。
-- 直接在客户端验收录像时，将一份 FTD YRP 放入配套客户端的 `replay/`，启用扩展脚本优先，观察双方起手 5 张，先攻在第一个抽卡阶段变成 6 张，再核对后续操作和结局。
-
-早期 Windows 验收记录列出了样例录像的预期结果。当前 Compose、Debian 和 Ubuntu 的结果以集成工作流为准。 [样例验收记录](docs/validation.md) · [线上集成记录](https://github.com/Abosulte/ygopro-ftd/actions)
-
-初始配置来自 [config/default.json](config/default.json)。首次启动随机生成 `admin` 密码。升级启动时补齐配置中缺失的默认键，保留已有键值。默认模板缺失时，已有实例可用保存的配置启动，并跳过补齐。需要采用某个已有键的新默认值时，可先删除该键再重启。管理接口使用 srvpro 原有 `/api/getrooms`、`/api/message` 等路径，认证参数为 `username` 与 `pass`。密码会出现在查询串中，建议通过本机、SSH 隧道或受保护的反代访问，避免记录敏感查询串。认证和牌局历史不沿用旧 srvpro2 数据库。
-
-| 数据 | Docker 容器内 | 原生部署 |
+| 常用操作 | Docker | Linux 原生 |
 | --- | --- | --- |
-| 运行设置和管理员 | `/opt/408/state/config/` | `.native/mycard/config/` |
-| 服务端 YRP | `/opt/408/state/replays/` | `.native/mycard/replays/` |
-| 日志、赛事卡组 | `/opt/408/state/{logs,decks}/` | `.native/mycard/{logs,decks}/` |
-| 对局资源 | `/opt/408/srvpro/ygopro/` | `.native/running/srvpro/ygopro/` |
+| 对局及录像验收 | `bash verify.sh` | `bash native/verify.sh` |
+| 配置和管理账户 | 容器内 `/opt/408/state/config/` | `.native/mycard/config/` |
+| 服务端录像 | 容器内 `/opt/408/state/replays/` | `.native/mycard/replays/` |
 
-在可信终端查看首次生成的账户。`config.json` 可按上游参数调整，启动脚本管理各监听地址和端口。修改前先停服并备份。
+验收会开设真实房间并生成测试录像，建议在玩家接入前运行。默认游戏端口 **4088**、Neos **7912**、管理 HTTP **7922**、本地 WindBot **2399**。首次启动会生成随机管理密码。
 
-```bash
-# Docker
-docker compose --env-file .state/mycard.env exec srvpro cat state/config/admin_user.json
-# 原生
-cat .native/mycard/config/admin_user.json
-```
-
-默认将完整 YRP 文件持久化。对于独立录像，启动时及每小时检查本版生成的 `ftd-local-*.yrp`，默认保留最近 30 天且最多 5000 份。`modules.local_replay_retention.max_days` 与 `max_files` 可分别设为 0 以停用该项限制。旧文件、错误诊断录像、赛事和数据库录像由管理员单独保存。比赛仍在结束后向玩家发送各局录像。启用上游云录像、对局日志检索及赛事后台时需按 [srvpro 上游](https://github.com/mycard/srvpro) 另配 MySQL、相应模块和管理员权限。当前部署不自动迁移旧数据库或开启公网后台。
-
-内置 WindBot 默认监听回环地址。若单独部署 WindBot，可传入 `ServerBind=<私网地址>` 和 `ServerPort=<端口>`，并设置 srvpro 的 `modules.windbot.spawn=false`、`server_ip`、`port` 及 WindBot 能连接的 `my_ip`。`WINDBOT_PORT` 仅用于本地启动的机器人。远程端口由 `modules.windbot.port` 管理。通过私网和防火墙限制该接口的访问范围。
+[调整端口](docs/operations.md#监听与端口) · [查看管理账户](docs/operations.md#配置与存档) · [录像保留策略](docs/operations.md#录像保留) · [验收样例](docs/validation.md)
 
 ## 升级和回退
 
-升级前等待对局结束，再停服和备份。重启会结束仍在进行的对局。同一主机保有旧 srvpro2 时，请保留其独立目录、配置和数据卷。下面的命令均在通过 Git 克隆的仓库根目录执行。
+重启会中断对局。请等待房间结束并备份状态，保留上一个可用版本。
 
-### Docker
+- **原生部署**可先在服务运行时构建新版，再停服、备份、切换和验收。[原生升级与回退命令](docs/operations.md#linux-原生)
+- **Docker 部署**需一并保存旧镜像、端口快照和数据卷。脚本自动回退只恢复镜像和容器配置。[Docker 升级与回退命令](docs/operations.md#docker)
 
-升级前保存本次运行的镜像、端口配置和数据。示例假定 srvpro 已运行。
+## 开发与贡献
 
-```bash
-(
-  set -e
-  umask 077
-  unset GAME_PORT WS_PORT WS_BIND API_PORT API_BIND API_HOST_BIND FTD_IMAGE
-  backup=".state/backup-$(date +%Y%m%d-%H%M%S)"
-  mkdir "$backup"
-  container=$(docker compose --env-file .state/mycard.env ps -q srvpro)
-  test -n "$container"
-  previous_image="ygopro-ftd-mycard:$(basename "$backup")"
-  docker tag "$(docker inspect --format '{{.Image}}' "$container")" "$previous_image"
-  cp .state/mycard.env "$backup/mycard.env"
-  docker compose --env-file .state/mycard.env stop srvpro
-  docker cp "$container:/opt/408/state" "$backup/"
-  printf '备份目录 %s\n' "$backup"
-  git pull --ff-only
-  bash deploy.sh
-  bash verify.sh
-)
-```
+[架构说明](docs/architecture.md) 记录房规解析、录像标记、上游补丁与自动更新流程。提交房规变更时，请同时检查普通房与 FTD 房、实战和录像。报告问题时请附提交版本、部署方式、完整房规与脱敏日志。
 
-需要回退时，将 `backup` 设为上一步输出的目录。在干净的 Shell 中执行，避免同名环境变量覆盖备份的端口或镜像。回退镜像默认继续使用现有命名卷。若需要恢复配置或录像数据，请停服后再从备份恢复。
+网关基于 [mycard/srvpro](https://github.com/mycard/srvpro)，服务端与全卡库来自 [mycard/ygopro](https://github.com/mycard/ygopro/tree/server)，配套使用 [决斗内核](https://github.com/mycard/ygopro-core)、[基础脚本](https://github.com/mycard/ygopro-scripts) 和 [WindBot](https://github.com/mycard/windbot)。[TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) 提供优先加载的扩展脚本与禁限表，保留 mycard 原始资源。
 
-```bash
-(
-  set -e
-  umask 077
-  backup='.state/backup-替换为实际备份时间'
-  unset GAME_PORT WS_PORT WS_BIND API_PORT API_BIND API_HOST_BIND FTD_IMAGE
-  original_image=$(sed -n 's/^FTD_IMAGE=//p' "$backup/mycard.env")
-  test -n "$original_image"
-  docker tag "ygopro-ftd-mycard:$(basename "$backup")" "$original_image"
-  docker compose --env-file "$backup/mycard.env" up -d --no-build --wait srvpro
-  cp "$backup/mycard.env" .state/mycard.env.rollback
-  mv -f .state/mycard.env.rollback .state/mycard.env
-  bash verify.sh
-)
-```
-
-### Linux 原生
-
-每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理，强制终止遗留的半成品会在下一次成功发布后回收。发布后的清理失败只报提醒。正常停服会给 srvpro 最多 10 秒响应停止信号，超时后强制停止并移除 `.native/running`。若只用 SIGKILL 终止启动脚本，Node 可能仍占用运行锁。此时先按命令和工作目录确认该实例的 PID，再结束该进程。使用上面的 systemd 服务时，`systemctl --user stop ygopro-ftd-mycard` 会停止服务组。强制终止留下的链接会在下次部署确认运行锁空闲后清理。以下命令使用前文的 systemd 用户服务。前台运行时也可先完成构建，等对局结束后在原终端停服，备份数据，再用 `bash native/run.sh` 启动。
-
-使用原部署账号，在原仓库的 `main` 分支执行。以下示例使用 systemd 用户服务。先记录旧版本并构建，构建成功后等所有对局结束再执行第二组命令。
-
-```bash
-cd ~/ygopro-ftd &&
-  git pull --ff-only &&
-  previous=$(realpath -e .native/running || realpath -e .native/current) &&
-  echo "$previous" > .native/previous &&
-  bash deploy-source.sh
-```
-
-在同一目录停服、备份并启动新版。原生服务复用 `.native/mycard/`，其中的 `config/config.json` 保留现有 `modules.trusted_proxies`。若备份失败，服务会保持停止状态，完成备份后再启动。
-
-```bash
-umask 077
-systemctl --user stop ygopro-ftd-mycard &&
-  cp -a .native/mycard ".native/backup-$(date +%Y%m%d-%H%M%S)" &&
-  systemctl --user start ygopro-ftd-mycard &&
-  systemctl --user status ygopro-ftd-mycard --no-pager
-```
-
-待服务就绪后，确认运行目录指向本次构建，再执行对局验收。
-
-```bash
-test .native/running -ef .native/current && bash native/verify.sh
-```
-
-如需回退，先确认 `.native/previous` 指向的目录还在，再切回该版本。
-
-```bash
-previous=$(cat .native/previous)
-test -d "$previous" &&
-  systemctl --user stop ygopro-ftd-mycard &&
-  ln -s "$previous" .native/rollback &&
-  mv -Tf .native/rollback .native/current &&
-  systemctl --user start ygopro-ftd-mycard
-```
-
-涉及配置或数据库结构变化时，先停止服务再恢复相应备份。详见[实现和维护说明](docs/architecture.md)，包括依赖固定、定时更新 PR、升级冲突与客户端适配。
+项目许可证见 [GNU GPL v2](LICENSE)。
