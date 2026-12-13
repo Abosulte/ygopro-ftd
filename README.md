@@ -1,6 +1,6 @@
 # YGOPro 普通房与先攻抽卡合服 · mycard/srvpro
 
-[FTD 补丁使用指南](#ftd-补丁使用指南) · [Docker 部署](#docker-一键部署) · [Linux 原生部署](#linux-原生源码部署) · [验证、管理和录像](#验证管理和录像) · [升级和回退](#升级和回退)
+[FTD 补丁使用指南](docs/clients.md) · [Docker 部署](#docker-一键部署) · [Linux 原生部署](#linux-原生源码部署) · [验证、管理和录像](#验证管理和录像) · [升级和回退](#升级和回退)
 
 同一个 TCP 端口可同时开普通、FTD、比赛和双打房。默认端口 **4088**。双方填写**完全相同的房间密码**，包括井号前的参数。普通房与 FTD 房可以使用同一个数字后缀。
 
@@ -16,41 +16,7 @@
 
 ## FTD 补丁使用指南
 
-在线打牌由服务器执行规则。客户端需要兼容协议 `0x1362`。本合服的 YRP2 用 `0x200` 表示先攻首抽，用 `0x400` 表示禁用额外怪兽区。回放时内核会重算决斗，需要匹配版本的卡库和脚本。
-
-| 下载入口 | 选择的产物 | 适用范围 |
-| --- | --- | --- |
-| [经典 YGOPro 构建](https://github.com/Abosulte/ygopro/actions) | 对应架构的 `YGOPro-windows-*` 和同次运行的 `ftd-replay-rule` | 自带配套 mycard 内核。配齐合服卡库和卡片脚本后可回放 `0x200`、`0x400` 录像。 |
-| [mycard 独立核心构建](https://github.com/Abosulte/ygopro-core/actions) | `ocgcore-windows` 的 x86/x64 DLL，或 `ocgcore-linux` 的 x64 SO，以及 `ftd-replay-rule` | 适用于能动态加载相同 ABI 内核的客户端。核心跟随本合服版本锁；宿主需传入完整录像选项并提供配套资源。 |
-| [nanahira 独立核心构建](https://github.com/Abosulte/ygopro-core-nanahira/actions) | Windows x64 `ocgcore-windows-ftd` 和 `ftd-replay-rule` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
-
-在 GitHub 登录后，到运行页底部的 **Artifacts** 下载。需要后续版本时，从各仓库的 Actions 选择 **ftd** 分支最近一次成功且有产物的构建。
-
-### 安装补丁
-
-- **经典 YGOPro**。解压对应架构的 Windows 产物，将 `YGOPro.exe` 重命名为 `YGOPro-先攻抽卡.exe`，放入现有客户端根目录，双击即可启动。原有的 `YGOPro.exe` 可以继续保留。
-- **YGOPro2 或 MDPro3**。从上表两个独立核心项目中选择与当前客户端内核、ABI 和位数匹配的 `ocgcore.dll`。先关闭客户端并备份原 DLL，再用下载的 DLL 替换下表中的文件。若客户端无法启动，可恢复原 DLL。
-
-| 客户端 | 要替换的文件 |
-| --- | --- |
-| YGOPro2 | `YGOPro2\YGOPro2_Data\Plugins\ocgcore.dll` |
-| MDPro3 | `MDPro3\MDPro3_Data\Plugins\x86_64\ocgcore.dll` |
-
-### 播放合服录像
-
-带 `0x400` 的录像需要加载 `special.lua`。从补丁同一次构建的 `ftd-replay-rule` 产物中解出该脚本，按下表安装。各路径均相对于对应客户端的 `.exe` 所在目录。
-
-| 客户端 | `special.lua` 安装位置 |
-| --- | --- |
-| 经典 YGOPro | `expansions\script\special.lua`。在 `system.conf` 中设定 `prefer_expansion_script = 1`。 |
-| YGOPro2 | `expansions\script\special.lua`。`expansions` 与 `YGOPro2_Data` 同级。 |
-| MDPro3 | 将脚本打包为 `Expansions\MDPro3-FTD-Replay-Rule.ypk`，包内路径为 `expansions/script/special.lua`。回放读取器从已挂载的压缩包查找该脚本，单独放置散文件不会被读取。 |
-
-MDPro3 的 `.ypk` 制作方法：在临时目录中创建 `expansions\script\` 并放入 `special.lua`，用 ZIP 格式压缩整个 `expansions` 文件夹，再将压缩包改名为 `MDPro3-FTD-Replay-Rule.ypk`。打开压缩包确认顶层是小写的 `expansions`，且 `special.lua` 位于它下面的 `script` 中。将 `.ypk` 放进 `MDPro3.exe` 同级的 `Expansions\`，然后重启客户端。可与已有的 `TTT-MIX.ypk` 并存。
-
-回放还需要与录像配套的 `cards.cdb`、基础脚本和 TTT-MIX 扩展脚本，可从合服部署的资源目录取得。经典 YGOPro 将录像放入 `replay/`。独立内核要求宿主把完整的录像选项传给 `start_duel`。没有 `0x400` 的历史录像按原规则回放，请使用该录像配套的内核和资源。
-
-三个项目每六小时检查更新。经典客户端跟随 Fluorohydride 客户端及合服资源，mycard 独立核心跟随合服的版本锁和补丁，nanahira 独立核心从 GitHub 镜像检查更新。nanahira 切换镜像时确认其包含锁定提交 `db8450d`，且同步只接受当前基线的后继提交。 [nanahira GitHub 镜像](https://github.com/purerosefallen/ygopro-core/tree/master)
+联机需要协议 `0x1362`。播放录像需要支持 `0x200` 首抽和 `0x400` 区域规则的内核，以及配套卡库和脚本。下载入口、ABI、各客户端安装目录及 MDPro3 打包方法见[客户端与回放指南](docs/clients.md)。
 
 ## 卡库、脚本和禁限表
 
@@ -88,7 +54,7 @@ MDPro3 的 `.ypk` 制作方法：在临时目录中创建 `expansions\script\` �
 
 构建直接从 [mycard/srvpro](https://github.com/mycard/srvpro)、[mycard/ygopro](https://github.com/mycard/ygopro/tree/server) 和 [mycard/WindBot](https://github.com/mycard/windbot) 获取版本锁指定的提交，校验完整 SHA 后应用本项目补丁。内核、基础脚本和 TTT-MIX 从各自的 GitHub 仓库取得。
 
-定时更新只查询 GitHub 上的 mycard 和 TTT-MIX 上游分支。若分支落后于当前锁定提交或历史分叉，继续使用已锁版本。只有 GitHub 分支包含当前提交并继续向前推进时，才会生成候选版本。候选仍需通过构建和验收，再提交 PR。
+定时检查只为有效的上游变更生成候选。版本锁、资源过滤和 PR 验收流程见[自动跟进上游](docs/architecture.md#自动跟进上游)。
 
 ## Docker 一键部署
 
@@ -109,10 +75,13 @@ bash deploy.sh && bash verify.sh
 | `GAME_PORT` | 4088 | 客户端 TCP |
 | `WS_PORT` | 7912 | srvpro 的 Neos WebSocket |
 | `API_PORT` | 7922 | srvpro HTTP 管理接口 |
-| `API_BIND` | 127.0.0.1 | 管理接口的宿主机 IPv4 绑定地址，默认仅本机访问 |
+| `API_HOST_BIND` | 127.0.0.1 | 宿主机管理接口发布地址，兼容旧 `API_BIND` |
+| `WS_BIND` | 0.0.0.0 | 宿主机 WebSocket 发布地址，同机代理可改为 `127.0.0.1` |
 | `JOBS` | 4 | 编译并行度 |
 
-并行验收时三个端口都要避开旧服。部署脚本仅在新容器健康后更新 `.state/mycard.env`。切换失败时尝试恢复原镜像和端口；自动恢复失败时保留 `.state/mycard.env.next` 供排查。如果已有容器但环境文件丢失，部署会在构建或修改容器前停止。用 `docker compose --env-file /dev/null ps -a` 和 `docker inspect <容器 ID>` 核对实际镜像与端口后恢复该文件。本版端口固定，冲突时需指定空闲端口。新 Compose 项目名为 `ygopro-ftd-mycard`，单独使用 `state` 命名卷。
+容器内服务监听 `0.0.0.0`，管理接口默认只发布到宿主机回环。`deploy.sh` 使用显式环境变量和 `.state/mycard.env`，不读取工作目录的 `.env`。并行验收时三个端口都要避开旧服。
+
+脚本先在独立容器运行完整房间验收。正式切换后检查 HTTP 房间列表、游戏和已启用的本地监听端口，再实际入房，成功后才更新 `.state/mycard.env`。自动回退只处理镜像和容器配置。共享卷里的写入需依靠[升级前备份](#升级和回退)恢复，部署结束后单独执行 `verify.sh` 不会触发回退。切换失败时尝试恢复原镜像和端口；自动恢复失败时保留 `.state/mycard.env.next` 供排查。如果已有容器但环境文件丢失，部署会在构建或修改容器前停止。用 `docker compose --env-file /dev/null ps -a` 和 `docker inspect <容器 ID>` 核对实际镜像与端口后恢复该文件。本版端口固定，冲突时需指定空闲端口。新 Compose 项目名为 `ygopro-ftd-mycard`，单独使用 `state` 命名卷。
 
 ```bash
 GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 JOBS=2 bash deploy.sh
@@ -141,7 +110,7 @@ cd ygopro-ftd
 bash deploy-source.sh && bash native/run.sh
 ```
 
-另开终端进入同一目录执行 `bash native/verify.sh`。原生启动默认使用上表端口，另有仅监听本机的 `WINDBOT_PORT=2399`。原生端口环境变量每次启动生效，长期配置可写入 systemd。
+另开终端进入同一目录执行 `bash native/verify.sh`。原生启动默认使用上表端口，另有仅监听本机的 `WINDBOT_PORT=2399`。原生 HTTP 和已启用的 HTTPS 共用 `API_BIND`，默认 `127.0.0.1`。HTTPS 端口可用 `HTTPS_PORT` 指定。Neos 使用 `NEOS_BIND`，默认跟随 `GAME_BIND`。关闭 Neos、HTTPS 或本地 WindBot 后不再为它们预留原生端口。环境变量每次启动生效，长期配置可写入 systemd。
 
 ```bash
 GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 WINDBOT_PORT=12399 bash native/run.sh
@@ -220,7 +189,7 @@ cat .native/mycard/config/admin_user.json
 (
   set -e
   umask 077
-  unset GAME_PORT WS_PORT API_PORT API_BIND FTD_IMAGE
+  unset GAME_PORT WS_PORT WS_BIND API_PORT API_BIND API_HOST_BIND FTD_IMAGE
   backup=".state/backup-$(date +%Y%m%d-%H%M%S)"
   mkdir "$backup"
   container=$(docker compose --env-file .state/mycard.env ps -q srvpro)
@@ -244,7 +213,7 @@ cat .native/mycard/config/admin_user.json
   set -e
   umask 077
   backup='.state/backup-替换为实际备份时间'
-  unset GAME_PORT WS_PORT API_PORT API_BIND FTD_IMAGE
+  unset GAME_PORT WS_PORT WS_BIND API_PORT API_BIND API_HOST_BIND FTD_IMAGE
   original_image=$(sed -n 's/^FTD_IMAGE=//p' "$backup/mycard.env")
   test -n "$original_image"
   docker tag "ygopro-ftd-mycard:$(basename "$backup")" "$original_image"

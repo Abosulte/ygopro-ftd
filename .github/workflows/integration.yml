@@ -21,7 +21,7 @@ jobs:
           node --test tests/replay-retention.test.cjs
       - run: GAME_PORT=14088 WS_PORT=17912 API_PORT=17922 bash deploy.sh
       - run: |
-          curl -sS --max-time 10 -o /dev/null http://127.0.0.1:17922/
+          curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:17922/api/getrooms
           python3 -c "import socket; socket.create_connection(('127.0.0.1',14088),5).close()"
           EXACT_ROOMS=1 bash verify.sh
       - if: failure()

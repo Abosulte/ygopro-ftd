@@ -31,6 +31,7 @@ jobs:
         run: |
           bash deploy.sh
           EXACT_ROOMS=1 bash verify.sh
+          docker run --rm -v "$PWD:/src:ro" debian:bookworm-slim bash /src/native/ci.sh
           echo "lock=$(base64 -w0 upstream.lock)" >> "$GITHUB_OUTPUT"
       - if: failure()
         run: docker compose logs --tail 100

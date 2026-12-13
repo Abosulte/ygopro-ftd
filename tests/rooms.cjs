@@ -12,7 +12,39 @@ const config = require('./config/config.json');
 const admin = require('./config/admin_user.json').users.admin;
 const nonce = require('node:crypto').randomBytes(3).toString('hex');
 const version = Number(fs.readFileSync('ygopro/gframe/config.h', 'utf8').match(/PRO_VERSION = (0x[\da-f]+)/i)[1]);
-const port = config.port;
+let port = config.port;
+
+// Use a single real TCP egress for all test clients, including reconnects.
+// Only opt in on a disposable server, never send invalid requests during live verification.
+async function throughProxy() {
+  const proxy = net.createServer(client => {
+    const upstream = net.connect(config.port, '127.0.0.1');
+    client.pipe(upstream).pipe(client);
+    for (const [a,b] of [[client,upstream],[upstream,client]]) {
+      a.on('error', () => b.destroy());
+      a.on('close', () => b.destroy());
+    }
+  });
+  await new Promise((resolve,reject) => {
+    proxy.once('error',reject);
+    proxy.listen(0, '127.0.0.1', resolve);
+  });
+  port = proxy.address().port;
+  try {
+    for (let i=0; i<7; i++) {
+      await new Promise((resolve,reject) => {
+        const bad = net.connect(port,'127.0.0.1', () => bad.write(Buffer.of(3,0,0x16,0,0)));
+        bad.setTimeout(3000, () => bad.destroy(Error('pre-connect CHAT was not closed')));
+        bad.on('data', () => reject(Error('pre-connect CHAT received data')));
+        bad.on('error',reject);
+        bad.on('close',resolve);
+      });
+    }
+    await main();
+  } finally {
+    proxy.close();
+  }
+}
 const trace = (...args) => { if (process.env.TRACE) console.log(...args); };
 
 // Forty distinct OCG normal monsters. Keep deck and banlist checks enabled.
@@ -71,8 +103,16 @@ function startRoom(spec) {
     if (!seat && !back) host = send;
     s.on('error', fail);
     s.on('connect', () => {
-      send(new P.YGOProCtosPlayerInfo().fromPartial({name: name(seat)}));
-      send(new P.YGOProCtosJoinGame().fromPartial({version, pass}));
+      const info = new P.YGOProCtosPlayerInfo().fromPartial({name: name(seat)}).toFullPayload();
+      const join = new P.YGOProCtosJoinGame().fromPartial({version, pass}).toFullPayload();
+      if (port !== config.port) {
+        const handshake = Buffer.concat([Buffer.of(5,0,0x17,0,0,0,0), info, join]);
+        s.write(handshake.subarray(0,1));
+        setTimeout(() => { if (!s.destroyed) s.write(handshake.subarray(1)); }, 25);
+      } else {
+        s.write(info);
+        s.write(join);
+      }
     });
     let pending = Buffer.alloc(0), turn = 0, opening, draws, main, zonesBlocked, wins = 0;
     const received = [];
@@ -287,4 +327,4 @@ async function main() {
   ]);
   if (config.modules.windbot.enabled) await verifyBot();
 }
-main().catch(e => { console.error(e); process.exit(1); });
+(process.env.VERIFY_STREAM === "1" ? throughProxy() : main()).catch(e => { console.error(e); process.exit(1); });

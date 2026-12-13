@@ -58,9 +58,12 @@ if [[ -x $app/ygopro/check-core ]]; then
 fi
 (
     cd "$work/srvpro"
+    echo "Node $(node -v), npm $(npm -v), Lua 5.4.8"
+    sha256sum package-lock.json "$root/upstream.lock"
     npm ci --include=dev --ignore-scripts --no-fund --no-audit
     npm run build
     node --check ygopro-server.js
+    node "$root/tests/stream.cjs" YGOProMessages.js
     node --test ./*.test.js
     # Keep upstream's production lock. Do not re-resolve the dependency tree.
     cp package.json package-lock.json "$app/"
@@ -70,7 +73,7 @@ fi
     npm ci --omit=dev --ignore-scripts --no-fund --no-audit
 )
 cp "$root/config/default.json" "$app/408.json"
-cp "$root/native/configure.py" "$root/native/replay-retention.cjs" "$root/tests/rooms.cjs" "$app/"
+cp "$root/native/configure.py" "$root/native/replay-retention.cjs" "$root/tests/rooms.cjs" "$root/native/probe.cjs" "$app/"
 cp "$root/native/start.sh" "$root/native/check.sh" "$root/upstream.lock" "$out/"
 for dir in config logs replays decks; do
     ln -s "../state/$dir" "$app/$dir"

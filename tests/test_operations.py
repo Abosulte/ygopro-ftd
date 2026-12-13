@@ -41,6 +41,25 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(modules["reconnect"]["wait_time"], 60000)
         self.assertTrue(modules["reconnect"]["enabled"])
 
+    def test_only_enabled_listeners_reserve_ports(self):
+        config = self.root / "config"
+        config.mkdir()
+        (config / "admin_user.json").write_text("{}")
+        saved = config / "config.json"
+        for enabled, expected in ((False, 0), (True, 1)):
+            saved.write_text(json.dumps({"modules": {
+                "windbot": {"enabled": enabled, "spawn": True},
+                "neos": {"enabled": enabled},
+            }}))
+            env = dict(os.environ, WS_PORT="4088", GAME_PORT="4088", WINDBOT_PORT="4088")
+            proc = subprocess.run([sys.executable, ROOT / "native/configure.py"], env=env,
+                                  cwd=self.root, capture_output=True)
+            self.assertEqual(proc.returncode, expected)
+        saved.write_text('{"modules":{"http":{"ssl":{"enabled":true,"port":4088}}}}')
+        proc = subprocess.run([sys.executable, ROOT / "native/configure.py"], cwd=self.root,
+                              capture_output=True, env=dict(os.environ, GAME_PORT="4088"))
+        self.assertNotEqual(proc.returncode, 0)
+
     def test_existing_config_starts_without_template(self):
         config = self.root / "config"
         config.mkdir()
@@ -176,7 +195,7 @@ exec sleep 45
         docker.write_text('''#!/usr/bin/env bash
 set -eu
 case "$1 $2" in
-  "compose version") exit 0 ;;
+  "compose version"|"run --rm") exit 0 ;;
   "inspect --format")
     if [[ $3 == *State.Running* ]]; then echo true; else echo sha256:old; fi
     exit 0 ;;
@@ -189,21 +208,24 @@ case $4 in
   build) ;;
   up)
     echo "up $(sed -n '1p' "$3")" >> docker.log
-    if [[ $3 == *.next ]]; then exit 42; fi ;;
+    if [[ $3 == *.next && $FAIL_AT == up ]]; then exit 42; fi ;;
+  exec) exit 42 ;;
   *) exit 99 ;;
 esac
 ''')
         docker.chmod(0o755)
-        cmd = subprocess.run(["bash", "deploy.sh"], cwd=self.root, env={
-            **os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
-            "GAME_PORT": "24088", "FTD_IMAGE": "candidate:local",
-        })
-        self.assertEqual(cmd.returncode, 42)
-        self.assertEqual((state / "mycard.env").read_text(), old)
-        self.assertFalse((state / "mycard.env.next").exists())
-        self.assertEqual((self.root / "docker.log").read_text().splitlines(), [
-            "up GAME_PORT=24088", "restore sha256:old previous:local", "up GAME_PORT=14088",
-        ])
+        for failure in ("up", "probe"):
+            cmd = subprocess.run(["bash", "deploy.sh"], cwd=self.root, env={
+                **os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+                "GAME_PORT": "24088", "FTD_IMAGE": "candidate:local", "FAIL_AT": failure,
+            })
+            self.assertEqual(cmd.returncode, 42)
+            self.assertEqual((state / "mycard.env").read_text(), old)
+            self.assertFalse((state / "mycard.env.next").exists())
+            self.assertEqual((self.root / "docker.log").read_text().splitlines(), [
+                "up GAME_PORT=24088", "restore sha256:old previous:local", "up GAME_PORT=14088",
+            ])
+            (self.root / "docker.log").unlink()
 
     @unittest.skipUnless(shutil.which("flock"), "requires Linux deployment tools")
     def test_missing_env_leaves_existing_container_untouched(self):

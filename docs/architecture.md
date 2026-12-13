@@ -48,7 +48,8 @@ srvpro/
 │   ├── lflist.conf                mycard 原表
 │   ├── script/                    mycard/ygopro-scripts
 │   └── expansions/
-│       ├── script/                TTT-MIX/script 原目录
+│       ├── script/                TTT-MIX/script 下的卡片脚本
+│       │   └── special.lua        本仓库的额外怪兽区规则
 │       └── lflist.conf            TTT-MIX/lflist.conf 原文件
 └── windbot/
     ├── WindBot.exe
@@ -67,7 +68,8 @@ srvpro/
 [更新工作流](../.github/workflows/update.yml) 在默认分支每六小时检查一次，也可手动触发。仓库需启用 Actions，允许 `GITHUB_TOKEN` 写入内容、创建和管理 PR。若组织禁止机器人开 PR，需要由仓库管理员调整 Actions 权限。工作流不会自动合并或切换生产服务。
 
 - 读取全部上游分支。核心和脚本的独立分支若领先，仅记录差异，等 `server` 更新相应 gitlink 再一起升级。全卡库随该版本更新。
-- 只有锁发生变化时才构建候选版。只读作业重新取源码、应用补丁、编译、执行上游回归和完整 TCP 验收。任一失败均停止，旧 PR 保留。
+- 检查 server 指向的新内核和脚本是否为原锁的后继，拒绝回退或分叉。TTT-MIX 只比较 `TTT-MIX/script` 目录树和 `TTT-MIX/lflist.conf`，单独改说明文件会跳过。上游卡库变化时报告新增且未列入第一张禁限表的卡号，合并前由维护者复核。
+- 只有锁发生变化时才构建候选版。候选同时运行 Compose 和 Debian 12 原生检查，构建时比对上游 Premake 与本地 CMake 的源文件清单。只读作业重新取源码、应用补丁、编译、执行上游回归和完整 TCP 验收。任一失败均停止，旧 PR 保留。
 - 发布作业重新检出本仓库，只接收并验证候选锁。PR 以默认分支为基准汇总所有待合并版本，提交可审阅的锁差异。上游源码及生成的 JS 在构建时还原，仓库只维护补丁。上游冲突需要人工调整补丁，工作流不会猜测冲突解法。
 - 新 PR 创建成功后，才关闭同仓库、同目标分支、由 `github-actions[bot]` 创建且带指定分支前缀和标记的旧 PR。相同基线和候选锁复用同一 PR。分支在验证期间发生变化会停止发布，防止提出过期版本。人工 PR 保留。
 
@@ -82,7 +84,7 @@ bash deploy.sh && bash verify.sh
 
 手动升级时特别检查下列事项。
 
-1. `common.h` 的选项位是否仍可用，`get_draw_count`、`process_turn`、两处 `TPResult`、录像格式及 `rawSpawn` 签名是否变化。脚本会拒绝 gitlink 错配、补丁冲突和重复定义的 `0x200`。
+1. `common.h` 的选项位是否仍可用，`get_draw_count`、`process_turn`、两处 `TPResult`、录像格式及 `rawSpawn` 签名是否变化。脚本会拒绝 gitlink 错配、补丁冲突和重复定义的 `0x200` 和 `0x400`。
 2. 比较上游服务器构建清单和本项目 CMake，检查协议版本、Lua ABI 和客户端配套。对比官方卡库新卡号与 TTT-MIX 禁限表。禁限表按黑名单工作，新卡尚未列入时可能可用，审核者应等卡库和禁限表同步再合并。
 3. [资源检查](../native/resources.py) 核对 SQLite、三段表顺序、表内卡号、扩展卡号和 AI 卡组。[原生检查](../tests/check-core.cpp) 跳过衍生物及无需效果脚本的卡，用上游异画规则查找脚本并逐张执行初始化，另取同名但内容不同的一份脚本确认扩展优先。初始化通过无法覆盖每张卡在所有局面的效果。
 4. [TCP 验收](../tests/rooms.cjs) 取实际对局的 YRP2，调用无界面检查程序解压录像，按种子、选项和卡组顺序恢复，重放输入。投降局重放到最后一条输入后的待操作点，牌库耗尽局重放到 `MSG_WIN`。人工还应在目标图形客户端验证回放和时钟显示。

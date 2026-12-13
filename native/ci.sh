@@ -40,6 +40,6 @@ cleanup() {
     tail -n 60 server.log
 }
 trap cleanup EXIT
-curl -sS --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:17922/
+curl -fsS --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:17922/api/getrooms
 EXACT_ROOMS=1 bash native/verify.sh
 TEST

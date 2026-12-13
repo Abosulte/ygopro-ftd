@@ -77,7 +77,7 @@ def advances(directory, url, branch, current, head):
     """A lagging or diverged GitHub mirror must never move the lock backward."""
     directory.mkdir()
     git(directory, "init", "-q")
-    git(directory, "fetch", "-q", "--filter=blob:none", url, "refs/heads/" + branch, remote=True)
+    git(directory, "fetch", "-q", "--filter=blob:none", url, "refs/heads/" + branch if branch else sha(head), remote=True)
     if git(directory, "rev-parse", "FETCH_HEAD") != head:
         raise ValueError("Branch changed during update check. Retry on the new head.")
     result = subprocess.run(
@@ -91,6 +91,36 @@ def advances(directory, url, branch, current, head):
     if result.returncode == 128 and "Not a valid commit name" in result.stderr:
         return False
     result.check_returncode()
+
+
+def checked_links(server, locks, temp):
+    links = gitlinks(server)
+    for key, head in links.items():
+        if head != locks[key] and not advances(Path(temp) / key, REPOS[key][0], None, locks[key], head):
+            raise ValueError(f"Review non-forward server gitlink: {key} {locks[key]} -> {head}")
+    return links
+
+
+def report_new_cards(temp, old, new):
+    """Flag cards not restricted by the first TTT list when the server database changes."""
+    import sqlite3
+
+    def ids(name, rev):
+        folder = temp / name
+        checkout(folder, "YGOPRO", rev, "/cards.cdb")
+        with sqlite3.connect((folder / "cards.cdb").as_uri() + "?mode=ro", uri=True) as db:
+            return {row[0] for row in db.execute("SELECT id FROM datas")}
+
+    added = ids("new", new["YGOPRO"]) - ids("old", old["YGOPRO"])
+    if not added:
+        return
+    folder = temp / "list"
+    checkout(folder, "TTT", new["TTT"], "/TTT-MIX/lflist.conf")
+    first = (folder / "TTT-MIX/lflist.conf").read_text(encoding="utf-8-sig").split("!", 2)[1]
+    listed = {int(code) for code in re.findall(r"^(\d+) +[012]\b", first, re.M)}
+    unrestricted = sorted(added - listed)
+    if unrestricted:
+        print(f"::warning::Review new cards outside the first TTT list: {unrestricted}")
 
 
 def update():
@@ -108,17 +138,36 @@ def update():
             if not advances(Path(temp) / key, url, branch, locks[key], head):
                 print(f"{key} GitHub head {head} does not descend from {locks[key]}; keeping pin")
                 continue
+            if key == "TTT":
+                def resources(rev):
+                    return tuple(git(Path(temp) / key, "rev-parse", f"{rev}:TTT-MIX/{item}")
+                                 for item in ("script", "lflist.conf"))
+                if resources(head) == resources(locks[key]):
+                    print("TTT-MIX scripts and list unchanged, keeping pin")
+                    continue
             if key == "YGOPRO":
                 checkout(server, key, head, "/.gitmodules")
-                locks.update(gitlinks(server))
+                locks.update(checked_links(server, locks, temp))
             locks[key] = head
+        previous = read_lock(LOCK)
+        if locks["YGOPRO"] != previous["YGOPRO"]:
+            report_new_cards(Path(temp), previous, locks)
     LOCK.write_bytes("".join(f"{k}={locks[k]}\n" for k in REPOS).encode("ascii"))
+
+
+def verify_sources(server):
+    premake = (server / "gframe/premake5.lua").read_text(encoding="utf-8").split("\nelse\n")[0]
+    cpp = set(re.findall(r'"([^"]+\.cpp)"', premake))
+    cmake = set(re.findall(r"\$\{gframe\}/([\w_]+\.cpp)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")))
+    if not cpp or cpp != cmake:
+        raise ValueError(f"Review CMake server source list: {sorted(cpp ^ cmake)}")
 
 
 def fetch(work):
     locks = read_lock(LOCK)
     server = work / "ygopro"
     checkout(server, "YGOPRO", locks["YGOPRO"])
+    verify_sources(server)
     for key, commit in gitlinks(server).items():
         if locks[key] != commit:
             raise ValueError(f"{key} does not match mycard/ygopro server")

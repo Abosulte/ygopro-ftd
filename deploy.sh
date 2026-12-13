@@ -17,17 +17,18 @@ old_image_name=$(previous FTD_IMAGE ygopro-ftd-mycard:local)
 GAME_PORT=${GAME_PORT:-$(previous GAME_PORT 4088)}
 WS_PORT=${WS_PORT:-$(previous WS_PORT 7912)}
 API_PORT=${API_PORT:-$(previous API_PORT 7922)}
-API_BIND=${API_BIND:-$(previous API_BIND 127.0.0.1)}
+API_HOST_BIND=${API_HOST_BIND:-${API_BIND:-$(previous API_HOST_BIND "$(previous API_BIND 127.0.0.1)")}}
+WS_BIND=${WS_BIND:-$(previous WS_BIND 0.0.0.0)}
 FTD_IMAGE=${FTD_IMAGE:-$(previous FTD_IMAGE ygopro-ftd-mycard:local)}
 for port in "$GAME_PORT" "$WS_PORT" "$API_PORT"; do
     [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -lt 65536 ]] || { echo "无效端口 $port" >&2; exit 1; }
 done
-[[ $API_BIND =~ ^[0-9.]+$ && $FTD_IMAGE =~ ^[a-zA-Z0-9._:/-]+$ ]] || exit 1
+[[ $WS_BIND =~ ^[0-9.]+$ && $API_HOST_BIND =~ ^[0-9.]+$ && $FTD_IMAGE =~ ^[a-zA-Z0-9._:/-]+$ ]] || exit 1
 # An exported port or tag must not override the snapshot used to roll back.
 compose_with() (
     local config=$1
     shift
-    unset GAME_PORT WS_PORT API_PORT API_BIND FTD_IMAGE
+    unset GAME_PORT WS_PORT WS_BIND API_PORT API_BIND API_HOST_BIND FTD_IMAGE
     docker compose --env-file "$config" "$@"
 )
 old_config=$envfile
@@ -78,10 +79,27 @@ trap rollback EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 printf '%s\n' "GAME_PORT=$GAME_PORT" "WS_PORT=$WS_PORT" "API_PORT=$API_PORT" \
-    "API_BIND=$API_BIND" "FTD_IMAGE=$FTD_IMAGE" > "$envfile.next"
+    "API_HOST_BIND=$API_HOST_BIND" "WS_BIND=$WS_BIND" "FTD_IMAGE=$FTD_IMAGE" > "$envfile.next"
 compose_with "$envfile.next" build srvpro
+# No production volumes or host ports are attached to this disposable instance.
+docker run --rm --init --entrypoint bash "$FTD_IMAGE" -eu -c '
+    bash start.sh &
+    pid=$!
+    trap "kill $pid 2>/dev/null || true" EXIT
+    for i in {1..60}; do
+        kill -0 "$pid"
+        if bin/node -e "fetch(\"http://127.0.0.1:7922/api/getrooms\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+            VERIFY_STREAM=1 EXACT_ROOMS=1 bash check.sh
+            exit
+        fi
+        sleep 1
+    done
+    exit 1
+'
 switched=true
-compose_with "$envfile.next" up -d --no-build --wait srvpro
+compose_with "$envfile.next" up -d --no-build --wait --wait-timeout 120 srvpro
+# Check a real child process before committing the deployment snapshot.
+compose_with "$envfile.next" exec -T -w /opt/408/srvpro srvpro ../bin/node probe.cjs
 mv -f "$envfile.next" "$envfile"
 trap - EXIT INT TERM
 cat "$envfile"

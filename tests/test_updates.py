@@ -33,6 +33,24 @@ class UpdateTests(unittest.TestCase):
                     self.pr(4, repo="fork/ftd"), self.pr(5, branch="manual"), self.pr(6, marker="")]
         self.start_patch(patch.object(propose, "run", self.command))
 
+    def test_review_new_cards_against_first_list_only(self):
+        import sqlite3
+
+        def fixture(folder, key, rev, *paths):
+            folder.mkdir()
+            if key == "TTT":
+                (folder / "TTT-MIX").mkdir()
+                (folder / "TTT-MIX/lflist.conf").write_text("!first\n2 0\n!second\n3 1\n")
+            else:
+                with sqlite3.connect(folder / "cards.cdb") as db:
+                    db.execute("CREATE TABLE datas(id)")
+                    db.executemany("INSERT INTO datas VALUES (?)", [(1,)] if rev == "old" else [(1,), (2,), (3,)])
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(upstream, "checkout", fixture), \
+                patch("builtins.print") as warning:
+            upstream.report_new_cards(Path(tmp), {"YGOPRO": "old"}, {"YGOPRO": "new", "TTT": "mix"})
+            warning.assert_called_once_with("::warning::Review new cards outside the first TTT list: [3]")
+
     def start_patch(self, p):
         p.start()
         self.addCleanup(p.stop)
@@ -95,6 +113,27 @@ class UpdateTests(unittest.TestCase):
             upstream.update()
         check.assert_called_once()
         self.assertEqual(upstream.read_lock(lock), old)
+
+    def test_changed_gitlink_must_advance(self):
+        pins = upstream.read_lock(upstream.LOCK)
+        with patch.object(upstream, "gitlinks", return_value={"CORE": "a"*40}), \
+                patch.object(upstream, "advances", return_value=False), self.assertRaises(ValueError):
+            upstream.checked_links(".", pins, ".")
+
+    def test_skip_unrelated_ttt_changes(self):
+        lock = propose.LOCK
+        pins = upstream.read_lock(lock)
+
+        def git(_, *args, **kwargs):
+            if args[0] == "rev-parse":
+                return args[1].split(":")[1]
+            key = next(k for k, (url, _) in upstream.REPOS.items() if args[-2] == url)
+            return "a"*40 if key == "TTT" else pins[key]
+
+        with patch.object(upstream, "LOCK", lock), patch.object(upstream, "git", git), \
+                patch.object(upstream, "advances", return_value=True):
+            upstream.update()
+        self.assertEqual(pins, upstream.read_lock(lock))
 
     def test_gitlinks_owned_by_server(self):
         lock = upstream.read_lock(upstream.LOCK)

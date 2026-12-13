@@ -11,14 +11,33 @@ services:
     environment:
       GAME_BIND: 0.0.0.0
       API_BIND: 0.0.0.0
+      NEOS_BIND: 0.0.0.0
     ports:
       - "${GAME_PORT:-4088}:4088"
-      - "${WS_PORT:-7912}:7912"
-      - "${API_BIND:-127.0.0.1}:${API_PORT:-7922}:7922"
+      - "${WS_BIND:-0.0.0.0}:${WS_PORT:-7912}:7912"
+      - "${API_HOST_BIND:-${API_BIND:-127.0.0.1}}:${API_PORT:-7922}:7922"
     volumes:
       - state:/opt/408/state
     healthcheck:
-      test: ["CMD", "bin/node", "-e", "fetch('http://127.0.0.1:7922/').catch(()=>process.exit(1))"]
+      test:
+        - CMD
+        - bin/node
+        - -e
+        - |
+          const net = require('node:net');
+          const cfg = require('./srvpro/config/config.json');
+          const {http, neos, windbot} = cfg.modules;
+          const ports = [cfg.port];
+          if (neos?.enabled) ports.push(neos.port);
+          if (windbot?.enabled && windbot.spawn) ports.push(windbot.port);
+          if (http.ssl?.enabled) ports.push(http.ssl.port);
+          for (const port of ports) {
+            const socket = net.connect(port, '127.0.0.1', () => socket.end());
+            socket.on('error', () => process.exit(1));
+          }
+          fetch('http://127.0.0.1:' + http.port + '/api/getrooms', {signal: AbortSignal.timeout(2500)})
+            .then(async r => { if (!r.ok || !Array.isArray((await r.json()).rooms)) process.exit(1); })
+            .catch(() => process.exit(1));
       interval: 3s
       timeout: 4s
       retries: 30

@@ -1,6 +1,18 @@
 # 原生验收记录
 
-2026-12-12 在 Windows x64 使用 MinGW、CMake Release、Node 24.22.3 和 .NET Framework 4.8 运行。本次 [upstream.lock](../upstream.lock) 的 SHA-256 为 `54c2de65a06d8c13cc3dbe84b61badfd1acb931347aae115e2360f4f2f98d5bc`。更新上游后请重新运行 [README 中的验证命令](../README.md#验证管理和录像)。
+## 2026-12-13 本地联调
+
+基于 `0deabe25` 和本地修订，版本锁 SHA-256 为 `6cfc27c114e4b009ebef7e5ededdca1b5a24499fbdf71a55536c2c73c1a88f63`。在 Windows x64 上以 Node 24.22.3、MinGW、Lua 5.4.8 和回环 TCP 连接真实子进程，校验了 15 种房间、17 局录像，包括普通与 FTD 重连、观战、比赛、双打、MR1 和抽空牌库。新录像按 `0x400` 检查区域规则。资源检查覆盖 15,250 张卡、14,200 次脚本初始化和 538 个扩展卡片脚本。
+
+直连与本地 TCP 转发各通过一轮。转发轮先断开 7 个在提交姓名前发送聊天包的连接，再通过同一个出口分段入房，完成全部对局。`deploy.sh` 在临时容器内用 `VERIFY_STREAM=1` 启用这项检查，日常验收使用直连。
+
+本轮将临时副本中的启动程序名适配为 `ygopro.exe`，关闭 WindBot 和外部对话更新。未在此环境验证真实机器人、Linux 容器或图形客户端。另以当前回放检查器重放以下 7 份旧样例，保留原始选项，均通过。
+
+## 2026-12-12 历史样例
+
+以下记录对应 [dc232c9 的版本锁](https://github.com/Abosulte/ygopro-ftd/blob/dc232c9/upstream.lock)。样例采用 srvpro `b678eeed` 和 WindBot `02d7da2f`，7 份录像均未设置 `0x400`。
+
+2026-12-12 在 Windows x64 使用 MinGW、CMake Release、Node 24.22.3 和 .NET Framework 4.8 运行。当时版本锁的 SHA-256 为 `54c2de65a06d8c13cc3dbe84b61badfd1acb931347aae115e2360f4f2f98d5bc`。更新上游后请重新运行 [README 中的验证命令](../README.md#验证管理和录像)。
 
 ## 对局
 
