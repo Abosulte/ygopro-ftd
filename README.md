@@ -226,19 +226,35 @@ cat .native/mycard/config/admin_user.json
 
 ### Linux 原生
 
-每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理，强制终止遗留的半成品会在下一次成功发布后回收。发布后的清理失败只报提醒。正常停服会给 srvpro 最多 10 秒响应停止信号，超时后强制停止并移除 `.native/running`。若只用 SIGKILL 终止启动脚本，Node 可能仍占用运行锁。此时先按命令和工作目录确认该实例的 PID，再结束该进程。使用上面的 systemd 服务时，`systemctl --user stop ygopro-ftd-mycard` 会停止服务组。强制终止留下的链接会在下次部署确认运行锁空闲后清理。以下命令使用前文的 systemd 用户服务。使用前台方式运行时，先通过启动终端停止实例，构建后用 `bash native/run.sh` 启动。
+每次在新目录构建，成功后才切换 `.native/current`，运行中的进程继续用旧版本。成功构建后默认保留最新三份发布目录，以及正在运行、切换前和 `.native/previous` 显式标记的版本。可通过 `KEEP_RELEASES` 调整，至少保留两份。失败的构建目录会清理，强制终止遗留的半成品会在下一次成功发布后回收。发布后的清理失败只报提醒。正常停服会给 srvpro 最多 10 秒响应停止信号，超时后强制停止并移除 `.native/running`。若只用 SIGKILL 终止启动脚本，Node 可能仍占用运行锁。此时先按命令和工作目录确认该实例的 PID，再结束该进程。使用上面的 systemd 服务时，`systemctl --user stop ygopro-ftd-mycard` 会停止服务组。强制终止留下的链接会在下次部署确认运行锁空闲后清理。以下命令使用前文的 systemd 用户服务。前台运行时也可先完成构建，等对局结束后在原终端停服，备份数据，再用 `bash native/run.sh` 启动。
+
+使用原部署账号，在原仓库的 `main` 分支执行。以下示例使用 systemd 用户服务。先记录旧版本并构建，构建成功后等所有对局结束再执行第二组命令。
+
+```bash
+cd ~/ygopro-ftd &&
+  git pull --ff-only &&
+  previous=$(realpath -e .native/running || realpath -e .native/current) &&
+  echo "$previous" > .native/previous &&
+  bash deploy-source.sh
+```
+
+在同一目录停服、备份并启动新版。原生服务复用 `.native/mycard/`，其中的 `config/config.json` 保留现有 `modules.trusted_proxies`。若备份失败，服务会保持停止状态，完成备份后再启动。
 
 ```bash
 umask 077
-readlink -f .native/current > .native/previous &&
-  systemctl --user stop ygopro-ftd-mycard &&
+systemctl --user stop ygopro-ftd-mycard &&
   cp -a .native/mycard ".native/backup-$(date +%Y%m%d-%H%M%S)" &&
-  git pull --ff-only &&
-  bash deploy-source.sh &&
-  systemctl --user start ygopro-ftd-mycard
+  systemctl --user start ygopro-ftd-mycard &&
+  systemctl --user status ygopro-ftd-mycard --no-pager
 ```
 
-待服务就绪后执行 `bash native/verify.sh`。如需回退，先确认 `.native/previous` 指向的目录还在，再切回该版本。
+待服务就绪后，确认运行目录指向本次构建，再执行对局验收。
+
+```bash
+test .native/running -ef .native/current && bash native/verify.sh
+```
+
+如需回退，先确认 `.native/previous` 指向的目录还在，再切回该版本。
 
 ```bash
 previous=$(cat .native/previous)
