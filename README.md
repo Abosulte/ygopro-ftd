@@ -38,7 +38,17 @@
 
 ### 播放合服录像
 
-从同一次构建下载 `ftd-replay-rule`，把其中的 `special.lua` 放入客户端资源根目录的 `expansions/script/`，供带 `0x400` 的录像使用。回放还需要同版本的 `cards.cdb`、基础 `script/` 和 TTT-MIX 扩展脚本，可从合服部署的资源目录复制。经典 YGOPro 请在 `system.conf` 中设置 `prefer_expansion_script = 1`，再把录像放入 `replay/`。独立内核要求宿主把完整选项传给 `start_duel` 并支持读取扩展脚本。没有对应选项位的历史录像仍按原规则回放，请继续使用该录像配套的内核和资源。
+带 `0x400` 的录像需要加载 `special.lua`。从补丁同一次构建的 `ftd-replay-rule` 产物中解出该脚本，按下表安装。各路径均相对于对应客户端的 `.exe` 所在目录。
+
+| 客户端 | `special.lua` 安装位置 |
+| --- | --- |
+| 经典 YGOPro | `expansions\script\special.lua`。在 `system.conf` 中设定 `prefer_expansion_script = 1`。 |
+| YGOPro2 | `expansions\script\special.lua`。`expansions` 与 `YGOPro2_Data` 同级。 |
+| MDPro3 | 将脚本打包为 `Expansions\MDPro3-FTD-Replay-Rule.ypk`，包内路径为 `expansions/script/special.lua`。回放读取器从已挂载的压缩包查找该脚本，单独放置散文件不会被读取。 |
+
+MDPro3 的 `.ypk` 制作方法：在临时目录中创建 `expansions\script\` 并放入 `special.lua`，用 ZIP 格式压缩整个 `expansions` 文件夹，再将压缩包改名为 `MDPro3-FTD-Replay-Rule.ypk`。打开压缩包确认顶层是小写的 `expansions`，且 `special.lua` 位于它下面的 `script` 中。将 `.ypk` 放进 `MDPro3.exe` 同级的 `Expansions\`，然后重启客户端。可与已有的 `TTT-MIX.ypk` 并存。
+
+回放还需要与录像配套的 `cards.cdb`、基础脚本和 TTT-MIX 扩展脚本，可从合服部署的资源目录取得。经典 YGOPro 将录像放入 `replay/`。独立内核要求宿主把完整的录像选项传给 `start_duel`。没有 `0x400` 的历史录像按原规则回放，请使用该录像配套的内核和资源。
 
 三个项目每六小时检查更新。经典客户端跟随 Fluorohydride 客户端及合服资源，mycard 独立核心跟随合服的版本锁和补丁，nanahira 独立核心从 GitHub 镜像检查更新。nanahira 切换镜像时确认其包含锁定提交 `db8450d`，且同步只接受当前基线的后继提交。 [nanahira GitHub 镜像](https://github.com/purerosefallen/ygopro-core/tree/master)
 
@@ -59,7 +69,7 @@
 
 所有房间均通过 [special.lua](expansions/script/special.lua) 禁用双方视角下的两个共享额外怪兽区域。普通、FTD、比赛和双打使用同一条规则，主怪兽区保留，其他召唤条件仍由当前大师规则和卡片效果决定。构建将脚本安装到 `ygopro/expansions/script/special.lua`，每小局开局时加载一次。规则参考 [408 轮抽服的实现](https://github.com/Abosulte/ygopro-2pick-408/blob/main/port_2pick.py)。
 
-新建 YRP2 通过 `0x400` 标记录像需要这条规则，与 FTD 的 `0x200` 独立。回放时使用新版本的经典客户端、配套卡库和脚本，并安装同次构建的 `special.lua`。内核只在收到 `0x400` 时加载该脚本，因此旧录像继续按原规则解析。
+新建 YRP2 通过 `0x400` 标记录像需要这条规则，与 FTD 的 `0x200` 独立。内核只在收到 `0x400` 时加载该脚本，因此旧录像继续按原规则解析。各客户端的资源安装位置见[播放合服录像](#播放合服录像)。
 
 ## 开源项目与致谢
 
