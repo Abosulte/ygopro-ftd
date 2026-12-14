@@ -1,5 +1,6 @@
 """Offline checks. Never push, create or close a real pull request."""
 import base64
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,7 @@ class UpdateTests(unittest.TestCase):
                 (folder / "TTT-MIX").mkdir()
                 (folder / "TTT-MIX/lflist.conf").write_text("!first\n2 0\n!second\n3 1\n")
             else:
-                with sqlite3.connect(folder / "cards.cdb") as db:
+                with closing(sqlite3.connect(folder / "cards.cdb")) as db, db:
                     db.execute("CREATE TABLE datas(id)")
                     db.executemany("INSERT INTO datas VALUES (?)", [(1,)] if rev == "old" else [(1,), (2,), (3,)])
 
@@ -145,6 +146,20 @@ class UpdateTests(unittest.TestCase):
             return f"160000 commit {lock[key]}\t{name}"
         with patch.object(upstream, "git", git):
             self.assertEqual(upstream.gitlinks("."), {k: lock[k] for k in ("SCRIPT", "CORE")})
+
+
+class SourceLists(unittest.TestCase):
+    def test_missing_and_changed_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "gframe").mkdir()
+            premake = root / "gframe/premake5.lua"
+            premake.write_text("-- new syntax")
+            with self.assertRaisesRegex(ValueError, r"Cannot parse.*premake5.lua .*0"):
+                upstream.verify_sources(root)
+            premake.write_text('"other.cpp"')
+            with self.assertRaisesRegex(ValueError, "sources differ.*other.cpp"):
+                upstream.verify_sources(root)
 
 
 if __name__ == "__main__":

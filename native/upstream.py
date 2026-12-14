@@ -1,5 +1,6 @@
 """Fetch pinned sources or prepare a candidate lock. Only --update follows branches."""
 import argparse
+from contextlib import closing
 import os
 from pathlib import Path
 import re
@@ -108,7 +109,7 @@ def report_new_cards(temp, old, new):
     def ids(name, rev):
         folder = temp / name
         checkout(folder, "YGOPRO", rev, "/cards.cdb")
-        with sqlite3.connect((folder / "cards.cdb").as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect((folder / "cards.cdb").as_uri() + "?mode=ro", uri=True)) as db:
             return {row[0] for row in db.execute("SELECT id FROM datas")}
 
     added = ids("new", new["YGOPRO"]) - ids("old", old["YGOPRO"])
@@ -159,8 +160,12 @@ def verify_sources(server):
     premake = (server / "gframe/premake5.lua").read_text(encoding="utf-8").split("\nelse\n")[0]
     cpp = set(re.findall(r'"([^"]+\.cpp)"', premake))
     cmake = set(re.findall(r"\$\{gframe\}/([\w_]+\.cpp)", (ROOT / "native/engine.cmake").read_text(encoding="utf-8")))
-    if not cpp or cpp != cmake:
-        raise ValueError(f"Review CMake server source list: {sorted(cpp ^ cmake)}")
+    summary = f"gframe/premake5.lua ({len(cpp)}), native/engine.cmake ({len(cmake)})"
+    if not cpp or not cmake:
+        raise ValueError(f"Cannot parse server source list: {summary}. Review file format.")
+    if cpp != cmake:
+        raise ValueError(f"Server sources differ: {summary}. Only upstream: {sorted(cpp - cmake)}, "
+                         f"only CMake: {sorted(cmake - cpp)}")
 
 
 def fetch(work):
