@@ -80,7 +80,13 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 printf '%s\n' "GAME_PORT=$GAME_PORT" "WS_PORT=$WS_PORT" "API_PORT=$API_PORT" \
     "API_HOST_BIND=$API_HOST_BIND" "WS_BIND=$WS_BIND" "FTD_IMAGE=$FTD_IMAGE" > "$envfile.next"
-compose_with "$envfile.next" build srvpro
+if [[ -n ${FTD_PREBUILT:-} ]]; then
+    # Keep the deployment tag local so pull failures and rollbacks never change a registry tag.
+    docker pull "$FTD_PREBUILT"
+    docker image tag "$FTD_PREBUILT" "$FTD_IMAGE"
+else
+    compose_with "$envfile.next" build srvpro
+fi
 # No production volumes or host ports are attached to this disposable instance.
 docker run --rm --init --entrypoint bash "$FTD_IMAGE" -eu -c '
     bash start.sh &
@@ -97,7 +103,7 @@ docker run --rm --init --entrypoint bash "$FTD_IMAGE" -eu -c '
     exit 1
 '
 switched=true
-compose_with "$envfile.next" up -d --no-build --wait --wait-timeout 120 srvpro
+compose_with "$envfile.next" up -d --no-build --wait --wait-timeout 150 srvpro
 # Check a real child process before committing the deployment snapshot.
 compose_with "$envfile.next" exec -T -w /opt/408/srvpro srvpro ../bin/node probe.cjs
 mv -f "$envfile.next" "$envfile"

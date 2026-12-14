@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --user-group --create-home --uid 10001 duel \
     && install -d -m 700 -o duel -g duel /opt/408/state
+LABEL org.opencontainers.image.source="https://github.com/Abosulte/ygopro-ftd"
 ENV LANG=C.UTF-8
 WORKDIR /opt/408
 COPY --from=builder --chown=duel:duel /opt/408/ ./

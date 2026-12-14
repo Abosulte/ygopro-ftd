@@ -199,13 +199,17 @@ case "$1 $2" in
   "inspect --format")
     if [[ $3 == *State.Running* ]]; then echo true; else echo sha256:old; fi
     exit 0 ;;
+  "pull registry.example/ftd:main")
+    if [[ $FAIL_AT == pull ]]; then exit 42; fi
+    exit 0 ;;
   "image tag")
+    if [[ $3 == registry.example/ftd:main ]]; then [[ $4 == candidate:local ]]; exit; fi
     echo "restore $3 $4" >> docker.log
     exit 0 ;;
 esac
 case $4 in
   ps) echo old-container ;;
-  build) ;;
+  build) [[ -z ${FTD_PREBUILT:-} ]] ;;
   up)
     echo "up $(sed -n '1p' "$3")" >> docker.log
     if [[ $3 == *.next && $FAIL_AT == up ]]; then exit 42; fi ;;
@@ -214,15 +218,17 @@ case $4 in
 esac
 ''')
         docker.chmod(0o755)
-        for failure in ("up", "probe"):
+        for failure in ("up", "probe", "pull", "prebuilt-probe"):
             cmd = subprocess.run(["bash", "deploy.sh"], cwd=self.root, env={
                 **os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
                 "GAME_PORT": "24088", "FTD_IMAGE": "candidate:local", "FAIL_AT": failure,
+                "FTD_PREBUILT": "registry.example/ftd:main" if failure in ("pull", "prebuilt-probe") else "",
             })
             self.assertEqual(cmd.returncode, 42)
             self.assertEqual((state / "mycard.env").read_text(), old)
             self.assertFalse((state / "mycard.env.next").exists())
-            self.assertEqual((self.root / "docker.log").read_text().splitlines(), [
+            self.assertEqual((self.root / "docker.log").read_text().splitlines(),
+                             ["restore sha256:old previous:local"] if failure == "pull" else [
                 "up GAME_PORT=24088", "restore sha256:old previous:local", "up GAME_PORT=14088",
             ])
             (self.root / "docker.log").unlink()

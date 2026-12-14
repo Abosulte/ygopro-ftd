@@ -25,6 +25,34 @@ jobs:
           curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:17922/api/getrooms
           python3 -c "import socket; socket.create_connection(('127.0.0.1',14088),5).close()"
           EXACT_ROOMS=1 bash verify.sh
+      - name: Verify container policy and deploy a pulled image from an isolated registry
+        run: |
+          id=$(docker compose --env-file .state/mycard.env ps -q srvpro)
+          docker inspect "$id" | python3 -c '
+          import json,sys
+          c=json.load(sys.stdin)[0]
+          opts=c["HostConfig"]["LogConfig"]["Config"]
+          assert opts["max-file"] == "3" and opts["max-size"] == "10m"
+          assert c["Config"]["Healthcheck"]["StartPeriod"] == 30000000000'
+          docker run -d --rm -p 127.0.0.1:5000:5000 --name test-registry registry:2
+          trap 'docker stop test-registry' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:5000/v2/
+          docker tag ygopro-ftd-mycard:local localhost:5000/ftd:ci
+          docker push localhost:5000/ftd:ci
+          docker image rm localhost:5000/ftd:ci
+          FTD_PREBUILT=localhost:5000/ftd:ci bash deploy.sh
+          EXACT_ROOMS=1 bash verify.sh
+      - name: Export the tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker save ygopro-ftd-mycard:local | gzip > ftd-linux-amd64.tar.gz
+          sha256sum ftd-linux-amd64.tar.gz > ftd-linux-amd64.tar.gz.sha256
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: ftd-linux-amd64
+          path: ftd-linux-amd64.tar.gz*
+          compression-level: 0
       - if: failure()
         run: docker compose logs --tail 100
 
@@ -46,3 +74,45 @@ jobs:
           if [[ "${{ matrix.distro }}" == ubuntu:22.04 ]]; then
             docker run --rm -v "$PWD:/src:ro" ubuntu:22.04 bash /src/native/ci.sh system-lzma
           fi
+
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(uname -m)" = aarch64
+          docker run --rm -v "$PWD:/src:ro" debian:bookworm-slim bash /src/native/ci.sh bundled
+
+  publish:
+    needs: [compose, native, arm64]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ftd-linux-amd64
+      - name: Load the exact tested image
+        run: |
+          sha256sum -c ftd-linux-amd64.tar.gz.sha256
+          docker load -i ftd-linux-amd64.tar.gz
+      - name: Publish tested main image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag ygopro-ftd-mycard:local "$repository:$GITHUB_SHA"
+          if ! docker push "$repository:$GITHUB_SHA" > publish.log 2>&1; then
+            cat publish.log
+            printf '::error::GHCR push failed: %s\n' "$(tail -n 1 publish.log)"
+            exit 1
+          fi
+          docker tag ygopro-ftd-mycard:local "$repository:main"
+          docker push "$repository:main"

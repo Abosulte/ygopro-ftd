@@ -18,7 +18,12 @@ services:
       - "${API_HOST_BIND:-${API_BIND:-127.0.0.1}}:${API_PORT:-7922}:7922"
     volumes:
       - state:/opt/408/state
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
+      start_period: 30s
       test:
         - CMD
         - bin/node
