@@ -79,6 +79,13 @@ function startRoom(spec) {
   const lobby = Promise.withResolvers(), finished = Promise.withResolvers();
   const name = seat => 'v' + nonce + index + 'p' + seat;
   let host, firstPrompt, restored = false, spectator = false, rounds = 0;
+  let voter, confirmed = false, observerReplay, observerEnded = false;
+  // srvpro skips confirmation for local bots. Use a second loopback address
+  // for the voting team on direct runs. The proxy run has one shared address.
+  const vote = spec.lateWatch && port === config.port;
+  function finishIfReady() {
+    if (replays && (!spec.lateWatch || observerEnded)) finished.resolve();
+  }
   let timeout = setTimeout(() => fail(Error('timeout ' + pass + ' ready=' + [...ready] +
     ' rounds=' + rounds)), 45000);
   function fail(e) {
@@ -92,7 +99,8 @@ function startRoom(spec) {
   }
   function connect(seat, back = false) {
     const observer = seat === seats;
-    const s = net.connect(port, '127.0.0.1');
+    const localAddress = vote && !observer && seat >= 2 ? '127.0.0.2' : undefined;
+    const s = net.connect({port, host:'127.0.0.1', localAddress});
     sockets.add(s);
     const send = packet => s.write(packet.toFullPayload());
     const update = (code = spec.allow) => send(new P.YGOProCtosUpdateDeck().fromPartial({deck: fixtureDeck(code)}));
@@ -119,7 +127,7 @@ function startRoom(spec) {
     function checkFinished() {
       if (wins === games && received.length === games && !replays) {
         replays = received;
-        finished.resolve();
+        finishIfReady();
       }
     }
     s.on('data', chunk => {
@@ -165,6 +173,26 @@ function startRoom(spec) {
           if (ready.size === seats) watch ? connect(seats) : lobby.resolve();
         }
       }
+      if (spec.lateWatch && is(P.YGOProStocTeammateSurrender)) {
+        assert(!observer && (seat === voter.seat || seat === (voter.seat ^ 1)));
+        if (seat !== voter.seat) {
+          assert(!confirmed);
+          confirmed = true;
+          send(new P.YGOProCtosSurrender());
+        }
+        return;
+      }
+      if (observer && spec.lateWatch && is(P.YGOProStocReplay)) {
+        assert.equal(wins, 1, 'missing spectator MSG_WIN before replay');
+        assert(!observerReplay);
+        observerReplay = Buffer.from(frame.subarray(3));
+        return;
+      }
+      if (observer && spec.lateWatch && is(P.YGOProStocDuelEnd)) {
+        assert(observerReplay && !observerEnded, 'expected replay before spectator DUEL_END');
+        observerEnded = true;
+        return finishIfReady();
+      }
       if (is(P.YGOProStocSelectHand))
         send(new P.YGOProCtosHandResult().fromPartial({res: seat ? P.HandResult.SCISSORS : P.HandResult.ROCK}));
       if (is(P.YGOProStocSelectTp))
@@ -186,6 +214,12 @@ function startRoom(spec) {
       const msg = parse(P.YGOProStocGameMsg).msg;
       if (observer) {
         if (msg instanceof P.YGOProMsgStart) spectator = !!msg.observerFlag;
+        if (spec.lateWatch && msg instanceof P.YGOProMsgNewTurn && ++turn === 2)
+          voter.send(new P.YGOProCtosSurrender());
+        if (spec.lateWatch && msg instanceof P.YGOProMsgWin) {
+          assert.deepEqual([msg.player, msg.type], [0, 0]);
+          ++wins;
+        }
         return;
       }
       if (msg instanceof P.YGOProMsgStart) {
@@ -219,6 +253,10 @@ function startRoom(spec) {
       if (msg instanceof P.YGOProMsgSelectIdleCmd) {
         if (turn === 2) {
           if (spec.deckOut) return respond(msg.prepareResponse(P.IdleCmdType.TO_EP));
+          if (spec.lateWatch) {
+            voter = {seat, send};
+            return connect(seats);
+          }
           return send(new P.YGOProCtosSurrender());
         }
         assert.equal(turn, 1);
@@ -253,7 +291,11 @@ function startRoom(spec) {
       await finished.promise;
       assert.equal(rounds, games, pass);
       if (spec.ban) assert(rejected, 'banlist not enforced in ' + pass);
-      if (watch) assert(spectator, 'observer did not see game start');
+      if (watch || spec.lateWatch) assert(spectator, 'observer did not see game start');
+      if (spec.lateWatch) {
+        if (vote) assert(confirmed, 'missing teammate confirmation');
+        assert.deepEqual(observerReplay, replays[0], 'spectator vs player replay');
+      }
       if (reconnect) assert(restored);
       const dir = config.modules.tournament_mode?.replay_path || './replays';
       let files;
@@ -272,6 +314,7 @@ function startRoom(spec) {
       const status = [pass, 'games', games, 'draws', expected];
       if (reconnect) status.push('reconnected');
       if (watch) status.push('observed');
+      if (spec.lateWatch) status.push(confirmed ? 'team vote' : 'surrender', 'late observer WIN, REPLAY, DUEL_END');
       console.log(...status);
     }};
 }
@@ -321,6 +364,7 @@ async function main() {
     {pass:'FTD,DR35#'+id, ftd:true, draw:35, deckOut:true}
   ]);
   await run([
+    {pass:'T#'+(process.env.EXACT_ROOMS ? '1111' : id), mode:2, lateWatch:true},
     {pass:'LF2#'+id, ban:2906250},
     {pass:'LF3,FTD#'+id, ftd:true, allow:6631034},
     {pass:'LF4#'+id, allow:6631034, ban:20292186}
