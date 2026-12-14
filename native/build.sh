@@ -27,7 +27,7 @@ mkdir "$work/node"
 install_node "$work/node"
 activate_node "$work/node"
 cp "$work/node/bin/node" "$out/bin/"
-report | tee "$out/dependencies.txt"
+{ report; echo 'runtime=bin/node'; } | tee "$out/dependencies.txt"
 python3 "$root/native/upstream.py" --fetch "$work"
 
 source "$root/native/engine.sh"

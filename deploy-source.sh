@@ -9,6 +9,7 @@ export DEPS_CACHE="$PWD/.native/cache"
 if [[ -z ${DEPS_MODE:-} && -f .native/deps-mode ]]; then
     export DEPS_MODE="$(cat .native/deps-mode)"
 fi
+[[ ${KEEP_BUILD:-0} == [01] ]] || { echo 'KEEP_BUILD 只接受 0 或 1' >&2; exit 1; }
 keep=${KEEP_RELEASES:-3}
 [[ $keep =~ ^[1-9][0-9]{0,5}$ && $keep -ge 2 ]] || { echo 'KEEP_RELEASES 至少为 2' >&2; exit 1; }
 release=$(mktemp -d "$PWD/.native/release-XXXXXXXX")
@@ -20,6 +21,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 bash native/build.sh "$release/source" "$release"
 if [[ ${CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
+if [[ ${KEEP_BUILD:-0} == 0 ]]; then rm -rf -- "$release/source"; fi
 exec 8>.native/state.lock
 flock 8
 # An abrupt stop cannot run the service's EXIT trap. Reclaim its stale pointer

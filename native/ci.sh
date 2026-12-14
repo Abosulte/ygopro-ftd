@@ -19,7 +19,7 @@ set -euo pipefail
 cd ~/ftd
 case $1 in
     system) export DEPS_MODE=system ;;
-    system-lzma) export DEPS_MODE=auto ;;
+    system-lzma) export DEPS_MODE=auto KEEP_BUILD=1 ;;
     *) export DEPS_MODE=bundled ;;
 esac
 CHECK_ONLY=1 bash deploy-source.sh
@@ -50,6 +50,7 @@ if [[ $1 == system-lzma ]]; then
     test ! -e "$release/system-lzma/check-core"
     exit 0
 fi
+test ! -e "$release/source"
 GAME_PORT=14088 API_PORT=17922 WS_PORT=17912 WINDBOT_PORT=12399 bash native/run.sh >server.log 2>&1 &
 pid=$!
 cleanup() {
