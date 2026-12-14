@@ -54,12 +54,18 @@
 
 ### Docker 一键部署
 
-运行账号需要能调用 Docker。构建还需访问 Docker Hub 和 Debian 软件源。脚本先在独立容器试跑，再切换正式服务。
+运行账号需要能调用 Docker。默认在本机构建，需访问 Docker Hub 和 Debian 软件源。脚本先在独立容器试跑，再切换正式服务。
 
 ```bash
 git clone https://github.com/Abosulte/ygopro-ftd.git
 cd ygopro-ftd
 bash deploy.sh && bash verify.sh
+```
+
+Linux amd64 也可在仓库根目录直接拉取测试通过的镜像，跳过本机构建。首次拉取需有[镜像读取权限](docs/operations.md#docker-配置)。
+
+```bash
+FTD_PREBUILT=ghcr.io/abosulte/ygopro-ftd:main bash deploy.sh && bash verify.sh
 ```
 
 在仓库根目录执行 `docker compose --env-file .state/mycard.env ps`，检查 `srvpro` 为 `healthy`。更改端口、查看日志或恢复端口快照见 [Docker 配置](docs/operations.md#docker-配置)。

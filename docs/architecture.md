@@ -75,7 +75,9 @@ Docker 固定 Debian 镜像摘要并选择 `bundled`。归档核对 SHA-256，np
 - 发布作业重新检出本仓库，只接收并验证候选锁。PR 以默认分支为基准汇总所有待合并版本，提交可审阅的锁差异。上游源码及生成的 JS 在构建时还原，仓库只维护补丁。上游冲突需要人工调整补丁，工作流不会猜测冲突解法。
 - 新 PR 创建成功后，才关闭同仓库、同目标分支、由 `github-actions[bot]` 创建且带指定分支前缀和标记的旧 PR。相同基线和候选锁复用同一 PR。分支在验证期间发生变化会停止发布，防止提出过期版本。人工 PR 保留。
 
-[集成工作流](../.github/workflows/integration.yml) 单独检查 Compose、Debian 12、Ubuntu 22.04 和 Ubuntu 24.04 源码路径。机器人提 PR 前的构建验收已包含在定时作业中。首次启用建议先手动执行集成工作流，再手动执行更新检查。
+[集成工作流](../.github/workflows/integration.yml) 单独检查 Compose、Debian 12、Ubuntu 22.04 和 Ubuntu 24.04 源码路径。Debian 12 原生部署另在 ARM64 主机验证。Compose 作业覆盖本地构建与隔离镜像仓库拉取。只有 `main` 推送且所有测试通过后，独立发布作业才将同一份已验收的 Linux amd64 镜像推到 GHCR，标签为完整提交 SHA 和 `main`。定时更新和 PR 不发布镜像。
+
+[共用文件检查](../.github/workflows/shared.yml) 每周或手动比对 2Pick 主分支的依赖脚本、编解码探针和引擎构建文件。
 
 ```bash
 python3 native/upstream.py --update

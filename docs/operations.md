@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Node.js 和 npm | Node 22 或 24，npm 9 以上，npm 报告的 Node 版本一致。两者作为一组选择 | Node 24.22.3 与配套 npm |
 | Lua | Lua 5.4 头文件和 C++ 库，可以创建并关闭 Lua 状态 | 5.4.8，按 C++ 编译 |
-| liblzma | 编译和运行通过，默认要求 `LZMA1EXT` 编解码能力以构建 `check-core` | XZ 5.8.5 |
+| liblzma | 按录像格式实际压缩、解压并核对内容，默认要求 `LZMA1EXT` 以构建 `check-core` | XZ 5.8.5 |
 | SQLite | 可编译并打开内存数据库 | 3.53.3 |
 | libevent | 可启用 pthreads 并创建事件循环 | 2.1.13 |
 
@@ -58,6 +58,10 @@ bash verify.sh
 docker compose --env-file .state/mycard.env ps
 docker compose --env-file .state/mycard.env logs --tail 100 srvpro
 ```
+
+默认 `bash deploy.sh` 在本机构建。Linux amd64 也可以设置 `FTD_PREBUILT=ghcr.io/abosulte/ygopro-ftd:main` 拉取镜像，生产建议将 `main` 换成通过验收的完整提交 SHA。若镜像未公开，需先用有包读取权限的账号登录 GHCR。拉取失败时停止部署。
+
+`FTD_PREBUILT` 只控制当次镜像来源。拉取后使用本地标签 `FTD_IMAGE`（默认 `ygopro-ftd-mycard:local`），沿用相同的试跑、切换与失败回退。下一次升级若仍需拉取，请再次指定 `FTD_PREBUILT`。容器健康检查留出 30 秒启动宽限期，部署最多等待 150 秒。Docker 日志按 10 MB 轮转，最多 3 个文件。卷内应用日志另行管理。
 
 换端口会重新部署当前项目。要与旧服同时试跑，需保证项目、数据卷和监听完全独立。旧服结束并释放端口后，再用 `GAME_PORT=4088 WS_PORT=7912 API_PORT=7922 bash deploy.sh` 切回。
 
@@ -119,7 +123,7 @@ journalctl --user -u ygopro-ftd-mycard -f
 3. 确认默认表拒绝冰霜腕龙、第三表允许该卡，区分禁限表拒绝与卡库缺卡。逐字节对比客户端和服务端 YRP，重放种子、卡组和操作。用 `DR35` 抽空牌库，核对录像胜方与胜因。
 4. 按[客户端指南](clients.md)安装资源，实际播放 FTD 录像。默认双方起手 5 张，先攻第一个抽卡阶段后变为 6 张。核对后续操作和结局。
 
-默认构建包含 `check-core` 并检查全量卡片脚本。开发时 `BUILD_TESTING=OFF` 可跳过工具，完整验收需重新启用。直接用系统 liblzma 配置 CMake 时，缺少 `LZMA1EXT` 会跳过工具，仍可编译服务器。[样例与覆盖范围](validation.md) · [集成工作流](https://github.com/Abosulte/ygopro-ftd/actions/workflows/integration.yml)
+默认构建包含 `check-core` 并检查全量卡片脚本。开发时 `BUILD_TESTING=OFF` 可跳过工具，完整验收需重新启用。直接配置 CMake 时也会做编解码往返测试。缺少 `LZMA1EXT` 时跳过工具，仍可编译服务器。无模拟器的交叉编译只检查编译和链接。[样例与覆盖范围](validation.md) · [集成工作流](https://github.com/Abosulte/ygopro-ftd/actions/workflows/integration.yml)
 
 ### 配置与存档
 
@@ -200,6 +204,8 @@ test -d "$previous" &&
 
 <details>
 <summary>版本清理与异常停服</summary>
+
+原生发布默认在切换前清理当次 `source/` 中的源码和编译中间文件。需调试时用 `KEEP_BUILD=1 bash deploy-source.sh` 保留。依赖清单中的 npm 和库路径记录的是构建时来源。
 
 构建成功后默认保留最新 3 份发布目录，以及运行中、切换前和 `.native/previous` 标记的版本。可通过 `KEEP_RELEASES` 调整，最少 2 份。构建失败会清理当次目录，强制终止留下的半成品在下次成功发布时回收。发布后清理失败只发出提醒。
 
