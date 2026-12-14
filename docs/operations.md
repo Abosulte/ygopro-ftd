@@ -1,8 +1,40 @@
 # FTD 合服部署与维护
 
-[返回首页](../README.md) · [监听与端口](#监听与端口) · [systemd](#systemd-用户服务) · [验证与管理](#验证与管理) · [原生升级](#linux-原生) · [Docker 升级](#docker)
+[返回首页](../README.md) · [依赖模式](#原生依赖模式) · [监听与端口](#监听与端口) · [systemd](#systemd-用户服务) · [验证与管理](#验证与管理) · [原生升级](#linux-原生) · [Docker 升级](#docker)
 
 首次安装见 [Docker 一键部署](../README.md#docker-一键部署) 或 [Linux 原生源码部署](../README.md#linux-原生源码部署)。本文命令从 Git 仓库根目录执行，默认进程为 `srvpro`。同机保留的旧 srvpro2 服务应使用独立的目录、配置和数据卷。
+
+## 原生依赖模式
+
+原生版默认 `DEPS_MODE=auto`。先按下表检查，失败的组件单独使用自带版本。`system` 模式下任何一项检查失败都会停止，`bundled` 跳过系统组件探测。Docker 构建固定使用 `bundled`，不会根据宿主机的 PATH 改变。
+
+| 组件 | 系统环境通过条件 | 自带版本 |
+| --- | --- | --- |
+| Node.js 和 npm | Node 22 或 24，npm 9 以上，npm 报告的 Node 版本一致。两者作为一组选择 | Node 24.22.3 与配套 npm |
+| Lua | Lua 5.4 头文件和 C++ 库，可以创建并关闭 Lua 状态 | 5.4.8，按 C++ 编译 |
+| liblzma | 编译和运行通过，默认要求 `LZMA1EXT` 编解码能力以构建 `check-core` | XZ 5.8.5 |
+| SQLite | 可编译并打开内存数据库 | 3.53.3 |
+| libevent | 可启用 pthreads 并创建事件循环 | 2.1.13 |
+
+CMake 3.20+、C/C++ 工具链、Python、Git、解包工具和 Mono 仍由系统提供。只想使用系统库时，在[基础安装清单](../README.md#linux-原生源码部署)之外准备配套 Node 与 npm，在 Debian 或 Ubuntu 安装 `liblua5.4-dev liblzma-dev libsqlite3-dev libevent-dev`。Ubuntu 22.04 的旧版 liblzma 可能缺少录像工具所需的接口，建议使用 `auto` 或 `bundled`。
+
+### 固定生产配置
+
+在原仓库根目录执行下列命令。后续升级保持该文件即可。显式传入的 `DEPS_MODE` 优先，改回自动检测可将文件内容设为 `auto`。
+
+```bash
+mkdir -p .native
+printf '%s\n' bundled > .native/deps-mode
+CHECK_ONLY=1 bash deploy-source.sh
+```
+
+预检不会下载组件、发布新版本或重启服务。确认配置后按[首次安装](../README.md#linux-原生源码部署)或[升级步骤](#linux-原生)构建。依赖模式在构建阶段生效，systemd 启动时无需指定。
+
+### 核对版本和缓存
+
+`.native/current/dependencies.txt` 记录最新发布版本的选择结果，`.native/running/dependencies.txt` 对应当前进程。两者在构建后、重启前可以不同。脚本将选定的 Node 复制到发布目录的 `bin/node`，启动与验收直接使用它。自带引擎库静态链接，所选的系统引擎动态库复制至 `srvpro/ygopro/.libs/` 并验证加载路径。系统升级后要重新构建并切换，运行实例才会使用新版本。
+
+[检测脚本](../native/deps.sh)按 SHA-256 缓存上游归档到 `.native/cache/`。命中后仍校验内容，损坏时重新下载。源码和 npm 包仍按各自版本锁获取，完整部署需要联网。系统工具及基础运行库继续由发行版管理。
 
 ## 监听与端口
 

@@ -6,45 +6,36 @@ work=$1
 out=$2
 app=$out/srvpro
 mkdir -p "$work" "$out/bin" "$app/ygopro" "$app/windbot"
+DEPS_MODE=${DEPS_MODE:-auto}
+DEPS_CACHE=${DEPS_CACHE:-$work/cache}
+NEED_LZMA_EXT=1
+if [[ ${BUILD_TESTING:-ON} == OFF ]]; then NEED_LZMA_EXT=0; fi
+source "$root/native/deps.sh"
+for tool in curl git python3 tar gcc g++ make cmake xbuild mono; do
+    command -v "$tool" >/dev/null || { echo "缺少基础工具 $tool" >&2; exit 1; }
+done
+plan_dependencies
+if [[ ${origin[node]} == bundled ]]; then
+    command -v xz >/dev/null || { echo '请安装 xz-utils 以解包 Node' >&2; exit 1; }
+fi
+if [[ ${CHECK_ONLY:-0} == 1 ]]; then
+    report
+    echo '依赖预检完成，未构建或切换版本。'
+    exit 0
+fi
+mkdir "$work/node"
+install_node "$work/node"
+activate_node "$work/node"
+cp "$work/node/bin/node" "$out/bin/"
+report | tee "$out/dependencies.txt"
 python3 "$root/native/upstream.py" --fetch "$work"
 
-download() {
-    curl -fsSL --retry 4 --retry-delay 3 "$1" -o "$work/$2"
-    (cd "$work" && echo "$3  $2" | sha256sum -c -)
-}
-case $(uname -m) in
-  x86_64) arch=x64; sum=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb ;;
-  aarch64) arch=arm64; sum=6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c ;;
-  *) echo '需要 Linux x86_64 或 aarch64' >&2; exit 1 ;;
-esac
-download "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-$arch.tar.xz" node.tar.xz "$sum"
-tar -xJf "$work/node.tar.xz" -C "$work"
-export PATH="$work/node-v24.22.3-linux-$arch/bin:$PATH"
-cp "$(command -v node)" "$out/bin/"
-download https://www.lua.org/ftp/lua-5.4.8.tar.gz lua.tgz 4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
-tar -xzf "$work/lua.tgz" -C "$work"
-xz_version=5.8.5
-download "https://github.com/tukaani-project/xz/releases/download/v$xz_version/xz-$xz_version.tar.gz" \
-    xz.tgz 7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789
-tar -xzf "$work/xz.tgz" -C "$work"
-lzma_prefix="$work/lzma"
-(
-    cd "$work/xz-$xz_version"
-    ./configure --prefix="$lzma_prefix" --libdir="$lzma_prefix/lib" \
-        --enable-static --disable-shared --disable-nls --disable-xz --disable-xzdec \
-        --disable-lzmadec --disable-lzmainfo --disable-scripts --disable-doc
-    make -C src/liblzma -j "${JOBS:-4}"
-    make -C src/liblzma install
-)
-test -s "$lzma_prefix/lib/liblzma.a"
-cmake -S "$root" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
-    -DYGOPRO="$work/ygopro" -DLUA="$work/lua-5.4.8" \
-    -DLIBLZMA_LIBRARY="$lzma_prefix/lib/liblzma.a" -DLIBLZMA_INCLUDE_DIR="$lzma_prefix/include" \
-    -DBUILD_TESTING="${BUILD_TESTING:-ON}"
-cmake --build "$work/build" --parallel "${JOBS:-4}"
-cp "$work/build/ygopro" "$app/ygopro/"
+source "$root/native/engine.sh"
+build_engine "$root" "$work" "$work/ygopro" "$app/ygopro" -DBUILD_TESTING="${BUILD_TESTING:-ON}"
+if [[ $NEED_LZMA_EXT == 1 ]]; then test -x "$work/build/check-core"; fi
 if [[ -x $work/build/check-core ]]; then
     cp "$work/build/check-core" "$app/ygopro/"
+    snapshot_libraries "$app/ygopro/check-core"
 fi
 (
     cd "$work/windbot"
@@ -58,7 +49,6 @@ if [[ -x $app/ygopro/check-core ]]; then
 fi
 (
     cd "$work/srvpro"
-    echo "Node $(node -v), npm $(npm -v), Lua 5.4.8"
     sha256sum package-lock.json "$root/upstream.lock"
     npm ci --include=dev --ignore-scripts --no-fund --no-audit
     npm run build

@@ -5,7 +5,9 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends git ca-certificates curl python3 xz-utils \
     util-linux build-essential cmake libsqlite3-dev libevent-dev mono-devel mono-xbuild
-if [[ ${1:-} == system-lzma ]]; then
+if [[ ${1:-} == system ]]; then
+    apt-get install -y --no-install-recommends liblua5.4-dev liblzma-dev
+elif [[ ${1:-} == system-lzma ]]; then
     apt-get install -y --no-install-recommends liblzma-dev
 fi
 useradd -m duel
@@ -15,11 +17,27 @@ chown -R duel:duel /home/duel/ftd
 runuser -u duel -- bash -s -- "${1:-}" <<'TEST'
 set -euo pipefail
 cd ~/ftd
+case $1 in
+    system) export DEPS_MODE=system ;;
+    system-lzma) export DEPS_MODE=auto ;;
+    *) export DEPS_MODE=bundled ;;
+esac
+CHECK_ONLY=1 bash deploy-source.sh
+test ! -e .native/current
 bash deploy-source.sh
 release=$(realpath .native/current)
+grep -Fx "mode=$DEPS_MODE" "$release/dependencies.txt"
+for dep in node lua sqlite lzma event; do
+    expected=$DEPS_MODE
+    if [[ $1 == system-lzma ]]; then
+        expected=bundled
+        if [[ $dep == sqlite || $dep == event ]]; then expected=system; fi
+    fi
+    grep -F "$dep=$expected " "$release/dependencies.txt"
+done
 for program in ygopro check-core; do
     test -x "$release/srvpro/ygopro/$program"
-    if readelf -d "$release/srvpro/ygopro/$program" | grep 'NEEDED.*liblzma'; then
+    if [[ $1 != system ]] && readelf -d "$release/srvpro/ygopro/$program" | grep 'NEEDED.*liblzma'; then
         echo "$program unexpectedly links to a system liblzma" >&2
         exit 1
     fi

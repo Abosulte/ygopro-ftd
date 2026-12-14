@@ -6,4 +6,4 @@ umask 077
 mkdir -p state/{config,logs,replays,decks}
 cd srvpro
 python3 configure.py
-exec node ygopro-server.js
+exec ../bin/node ygopro-server.js

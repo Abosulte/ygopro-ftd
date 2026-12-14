@@ -158,7 +158,7 @@ def update():
 def verify_sources(server):
     premake = (server / "gframe/premake5.lua").read_text(encoding="utf-8").split("\nelse\n")[0]
     cpp = set(re.findall(r'"([^"]+\.cpp)"', premake))
-    cmake = set(re.findall(r"\$\{gframe\}/([\w_]+\.cpp)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")))
+    cmake = set(re.findall(r"\$\{gframe\}/([\w_]+\.cpp)", (ROOT / "native/engine.cmake").read_text(encoding="utf-8")))
     if not cpp or cpp != cmake:
         raise ValueError(f"Review CMake server source list: {sorted(cpp ^ cmake)}")
 

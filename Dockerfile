@@ -2,7 +2,7 @@ ARG DEBIAN=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1f
 FROM ${DEBIAN} AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates git curl python3 xz-utils build-essential cmake \
-    libsqlite3-dev libevent-dev mono-devel mono-xbuild
+    mono-devel mono-xbuild
 WORKDIR /src
 COPY CMakeLists.txt upstream.lock ./
 COPY config/ config/
@@ -11,11 +11,11 @@ COPY patches/ patches/
 COPY native/ native/
 COPY tests/ tests/
 ARG JOBS=4
-RUN bash native/build.sh /build /opt/408
+RUN DEPS_MODE=bundled bash native/build.sh /build /opt/408
 
 FROM ${DEBIAN}
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates python3 libstdc++6 libsqlite3-0 libevent-2.1-7 libevent-pthreads-2.1-7 \
+    ca-certificates python3 libstdc++6 \
     mono-runtime libmono-system-web4.0-cil libmono-system-data4.0-cil \
     libmono-system-runtime-serialization4.0-cil libmono-system-transactions4.0-cil \
     && rm -rf /var/lib/apt/lists/* \

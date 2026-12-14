@@ -45,7 +45,7 @@
 
 ## 快速部署
 
-以下两种方式共用 [构建脚本](native/build.sh) 和 [上游版本锁](upstream.lock)。首次构建需联网访问 GitHub、nodejs.org、lua.org 和 npm。对外开放游戏 TCP 端口即可，管理 HTTP 默认仅供本机访问。
+以下两种方式共用 [构建脚本](native/build.sh) 和 [上游版本锁](upstream.lock)。首次构建需联网访问 GitHub、npm 及所需依赖的上游下载站。对外开放游戏 TCP 端口即可，管理 HTTP 默认仅供本机访问。
 
 | 方式 | 所需环境 | 日常管理 |
 | --- | --- | --- |
@@ -66,23 +66,33 @@ bash deploy.sh && bash verify.sh
 
 ### Linux 原生源码部署
 
-管理员一次性安装构建工具和系统库。Ubuntu 需要启用 Universe。
+管理员一次性安装基础工具。与 2Pick 一样，引擎需要 **CMake 3.20+**。WindBot 还需 Mono。Ubuntu 需要启用 Universe。
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y git ca-certificates curl python3 xz-utils util-linux \
-  build-essential cmake libsqlite3-dev libevent-dev mono-devel mono-xbuild
+  build-essential cmake mono-devel mono-xbuild
 ```
 
-用普通服务账号构建并在前台启动。脚本下载并校验 Node.js 24.22.3、Lua 5.4.8 和 XZ 5.8.5。服务使用版本目录里的 Node，Lua 和 liblzma 随引擎编译。系统 `xz-utils` 用于解包。
+用普通服务账号先检查依赖，再构建并在前台启动。预检只打印依赖计划，不切换运行版本。
 
 ```bash
 git clone https://github.com/Abosulte/ygopro-ftd.git
 cd ygopro-ftd
-bash deploy-source.sh && bash native/run.sh
+CHECK_ONLY=1 bash deploy-source.sh &&
+  bash deploy-source.sh &&
+  bash native/run.sh
 ```
 
 另开终端进入同一仓库，运行 `bash native/verify.sh`。长期运行可按 [systemd 用户服务](docs/operations.md#systemd-用户服务) 配置开机启动。
+
+| `DEPS_MODE` | 原生部署的依赖策略 |
+| --- | --- |
+| `auto`（默认） | 优先使用系统 Node.js 与 npm、Lua、liblzma、SQLite 和 libevent。逐项检测，只为缺失或不兼容的组件使用自带版本 |
+| `bundled` | 使用项目固定并校验的版本，推荐生产服长期使用 |
+| `system` | 仅使用系统提供的受管依赖，检测不通过时停止 |
+
+例如 `DEPS_MODE=bundled bash deploy-source.sh`。每次构建的版本和来源保存在 `.native/current/dependencies.txt`。服务重启沿用已发布的 Node 和引擎库。[依赖检查、缓存和固定生产配置](docs/operations.md#原生依赖模式)
 
 ## 验证、管理和录像
 

@@ -16,6 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          bash native/test-deps.sh
           python3 tests/test_updates.py
           python3 tests/test_operations.py
           node --test tests/replay-retention.test.cjs
@@ -33,13 +34,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distro: [debian:bookworm-slim, ubuntu:22.04, ubuntu:24.04]
+        distro: [debian:bookworm-slim, ubuntu:22.04, ubuntu:24.04, node:24-bookworm]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - run: |
-          docker run --rm -v "$PWD:/src:ro" "${{ matrix.distro }}" bash /src/native/ci.sh
+          mode=bundled
+          if [[ "${{ matrix.distro }}" == node:24-bookworm ]]; then mode=system; fi
+          docker run --rm -v "$PWD:/src:ro" "${{ matrix.distro }}" bash /src/native/ci.sh "$mode"
           if [[ "${{ matrix.distro }}" == ubuntu:22.04 ]]; then
             docker run --rm -v "$PWD:/src:ro" ubuntu:22.04 bash /src/native/ci.sh system-lzma
           fi

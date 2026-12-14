@@ -59,9 +59,11 @@ srvpro/
 
 `DataManager::ScriptReaderEx` 在基础脚本之前查找 `expansions/script/`。`DeckManager::LoadLFList` 和 srvpro 的 `loadLFList` 都先读扩展表，再读基础表。没有覆盖原始资源、拼接表文件或安装额外 CDB。原表顺序会随上游提交改变，`LF4` 指第一张原表。WindBot 使用 [windbot.patch](../patches/windbot.patch) 将其 HTTP 服务限制在本机，`AI` 的默认抽选限定为 Chaos408，保留上游完整 `bots.json` 供修改配置时使用。
 
-构建阶段按 `[server]/gframe/premake5.lua` 的无 ZIP 服务器源文件清单用 [CMake](../CMakeLists.txt) 编译，Lua 按 C++ 编译。这样不需要渲染和 ZIP 库。编译器和系统库来自发行版，Docker 固定 Debian 镜像摘要，Node 24.22.3、Lua 5.4.8 与 XZ Utils 5.8.5 下载包检查 SHA-256，npm 使用 srvpro 提交中的 `package-lock.json`。源码、资源和补丁可以按提交重建。APT 包没有冻结到历史快照，因此不保证二进制逐字节相同。需要精确回退时请保留镜像或整个发布目录。
+FTD 与 2Pick 各自包含同版 [CMake 引擎配置](../native/engine.cmake)、[兼容性检查](../native/deps.sh)及[编译脚本](../native/engine.sh)。独立检出任一仓库即可构建。源文件范围与上游无 ZIP 服务端一致，Linux x86-64 保持 SSE2 基线。FTD 的顶层 [CMakeLists.txt](../CMakeLists.txt) 额外定义无界面回放工具 `check-core`。
 
-原生服务端和 `check-core` 静态链接同一份自带 liblzma。CMake 单独探测 `LZMA1EXT` 所需的头文件和库接口，旧系统库仍可构建原生服务器，并提示跳过自检工具。默认部署仍保留构建期卡库审计和完整录像验收。Ubuntu 22.04 的 CI 另外用系统 liblzma 构建原生服务器，检查自检工具确实被跳过。
+[原生依赖模式](operations.md#原生依赖模式)决定 Node.js 与 npm、Lua、liblzma、SQLite 和 libevent 的来源。默认先编译并运行探针，系统库不合要求时按组件回退。服务端与 `check-core` 共用同一份引擎和 liblzma。默认部署要求构建录像检查工具，直接运行 CMake 时则保留旧系统库不支持 `LZMA1EXT` 时跳过工具的开发路径。Ubuntu 22.04 的 CI 分别检查自动回退与手工构建。
+
+Docker 固定 Debian 镜像摘要并选择 `bundled`。归档核对 SHA-256，npm 使用 srvpro 提交内的 `package-lock.json`。APT 包未锁定历史快照，精确回退时请保留镜像或完整发布目录。
 
 ## 自动跟进上游
 

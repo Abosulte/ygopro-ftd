@@ -5,6 +5,10 @@ umask 077
 mkdir -p .native/mycard
 exec 9>.native/build.lock
 flock -n 9 || { echo '已有构建进行中' >&2; exit 1; }
+export DEPS_CACHE="$PWD/.native/cache"
+if [[ -z ${DEPS_MODE:-} && -f .native/deps-mode ]]; then
+    export DEPS_MODE="$(cat .native/deps-mode)"
+fi
 keep=${KEEP_RELEASES:-3}
 [[ $keep =~ ^[1-9][0-9]{0,5}$ && $keep -ge 2 ]] || { echo 'KEEP_RELEASES 至少为 2' >&2; exit 1; }
 release=$(mktemp -d "$PWD/.native/release-XXXXXXXX")
@@ -15,6 +19,7 @@ trap cleanup_failed_release EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 bash native/build.sh "$release/source" "$release"
+if [[ ${CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 exec 8>.native/state.lock
 flock 8
 # An abrupt stop cannot run the service's EXIT trap. Reclaim its stale pointer

@@ -10,4 +10,4 @@ fi
 if [[ ${AUDIT_CARDS:-0} == 1 ]]; then
     (cd ygopro && ./check-core)
 fi
-node rooms.cjs
+../bin/node rooms.cjs
