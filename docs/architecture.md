@@ -63,7 +63,7 @@ FTD 与 2Pick 各自包含同版 [CMake 引擎配置](../native/engine.cmake)、
 
 [原生依赖模式](operations.md#原生依赖模式)决定 Node.js 与 npm、Lua、liblzma、SQLite 和 libevent 的来源。默认先编译并运行探针，系统库不合要求时按组件回退。服务端与 `check-core` 共用同一份引擎和 liblzma。默认部署要求构建录像检查工具，直接运行 CMake 时则保留旧系统库不支持 `LZMA1EXT` 时跳过工具的开发路径。Ubuntu 22.04 的 CI 分别检查自动回退与手工构建。
 
-Docker 固定 Debian 镜像摘要并选择 `bundled`。归档核对 SHA-256，npm 使用 srvpro 提交内的 `package-lock.json`。APT 包未锁定历史快照，精确回退时请保留镜像或完整发布目录。
+Docker 固定 Debian 镜像摘要并选择 `bundled`。归档核对 SHA-256。两服共用 [srvpro 依赖补丁](../native/srvpro-deps.patch)，只修改上游 `package-lock.json`，在其声明范围内更新 ws、underscore、moment、jszip 及部分间接依赖。构建和生产均用同一份锁执行 `npm ci`。升级 srvpro 如遇补丁冲突，请对照新上游锁重新生成差异并同步两仓，复测构建、收包、入房及录像。APT 包未锁定历史快照，精确回退时请保留镜像或完整发布目录。
 
 ## 自动跟进上游
 
@@ -77,7 +77,7 @@ Docker 固定 Debian 镜像摘要并选择 `bundled`。归档核对 SHA-256，np
 
 [集成工作流](../.github/workflows/integration.yml) 单独检查 Compose、Debian 12、Ubuntu 22.04 和 Ubuntu 24.04 源码路径。Debian 12 原生部署另在 ARM64 主机验证。Compose 作业覆盖本地构建与隔离镜像仓库拉取。只有 `main` 推送且所有测试通过后，独立发布作业才将同一份已验收的 Linux amd64 镜像推到 GHCR，标签为完整提交 SHA 和 `main`。定时更新和 PR 不发布镜像。
 
-[共用文件检查](../.github/workflows/shared.yml) 每周或手动比对 2Pick 主分支的依赖脚本、编解码探针和引擎构建文件。
+[共用文件检查](../.github/workflows/shared.yml) 每周或手动比对 2Pick 主分支的依赖脚本、srvpro 依赖补丁、编解码探针和引擎构建文件。
 
 ```bash
 python3 native/upstream.py --update

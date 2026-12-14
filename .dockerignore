@@ -6,6 +6,7 @@
 !native/
 !native/*.py
 !native/*.sh
+!native/srvpro-deps.patch
 !native/*.cmake
 !native/*.cpp
 !native/*.cjs

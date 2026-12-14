@@ -29,6 +29,7 @@ activate_node "$work/node"
 cp "$work/node/bin/node" "$out/bin/"
 { report; echo 'runtime=bin/node'; } | tee "$out/dependencies.txt"
 python3 "$root/native/upstream.py" --fetch "$work"
+git -C "$work/srvpro" apply "$root/native/srvpro-deps.patch"
 
 source "$root/native/engine.sh"
 build_engine "$root" "$work" "$work/ygopro" "$app/ygopro" -DBUILD_TESTING="${BUILD_TESTING:-ON}"
@@ -55,7 +56,7 @@ fi
     node --check ygopro-server.js
     node "$root/tests/stream.cjs" YGOProMessages.js
     node --test ./*.test.js
-    # Keep upstream's production lock. Do not re-resolve the dependency tree.
+    # Use the same patched lock for build and production. Never re-resolve at deployment.
     cp package.json package-lock.json "$app/"
     cp ./*.js "$app/"
     cp -a data data-manager msg-polyfill "$app/"

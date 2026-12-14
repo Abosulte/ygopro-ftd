@@ -10,10 +10,10 @@
 
 | 组件 | 系统环境通过条件 | 自带版本 |
 | --- | --- | --- |
-| Node.js 和 npm | Node 22 或 24，npm 9 以上，npm 报告的 Node 版本一致。两者作为一组选择 | Node 24.22.3 与配套 npm |
+| Node.js 和 npm | Node 22 或 24，npm 9 以上，npm 报告的 Node 版本一致。两者作为一组选择 | Node 24.24.0 与配套 npm 11.21.3 |
 | Lua | Lua 5.4 头文件和 C++ 库，可以创建并关闭 Lua 状态 | 5.4.8，按 C++ 编译 |
 | liblzma | 按录像格式实际压缩、解压并核对内容，默认要求 `LZMA1EXT` 以构建 `check-core` | XZ 5.8.5 |
-| SQLite | 可编译并打开内存数据库 | 3.53.3 |
+| SQLite | 可编译并打开内存数据库 | 3.55.0 |
 | libevent | 可启用 pthreads 并创建事件循环 | 2.1.13 |
 
 CMake 3.20+、C/C++ 工具链、Python、Git、解包工具和 Mono 仍由系统提供。只想使用系统库时，在[基础安装清单](../README.md#linux-原生源码部署)之外准备配套 Node 与 npm，在 Debian 或 Ubuntu 安装 `liblua5.4-dev liblzma-dev libsqlite3-dev libevent-dev`。Ubuntu 22.04 的旧版 liblzma 可能缺少录像工具所需的接口，建议使用 `auto` 或 `bundled`。
