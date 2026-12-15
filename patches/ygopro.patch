@@ -89,7 +89,21 @@ index 3124952..75d2bbf 100644
  	DuelEndProc();
  }
  int TagDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
-@@ -2436,11 +2431,8 @@
+@@ -752,10 +747,13 @@
+ 			case HINT_CARD:
+ 			case HINT_ZONE: {
+ 				for(int i = 0; i < 4; ++i)
+ 					NetServer::SendBufferToPlayer(players[i], STOC_GAME_MSG, offset, pbuf - offset);
+ 				for(auto oit = observers.begin(); oit != observers.end(); ++oit)
+ 					NetServer::ReSendToPlayer(*oit);
++#ifdef YGOPRO_SERVER_MODE
++				NetServer::ReSendToPlayers(cache_recorder, replay_recorder);
++#endif
+ 				break;
+ 			}
+ 			}
+ 			break;
+@@ -2436,11 +2434,8 @@
  		wbuf[0] = MSG_WIN;
  		wbuf[1] = 1 - player;
  		wbuf[2] = 0x3;
