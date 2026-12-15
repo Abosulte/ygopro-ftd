@@ -4,11 +4,13 @@
 
 | 下载入口 | 选择的产物 | 适用范围 |
 | --- | --- | --- |
-| [经典 YGOPro 构建](https://github.com/Abosulte/ygopro/actions) | 对应架构的 `YGOPro-windows-*` 和同次运行的 `ftd-replay-rule` | 自带配套 mycard 内核。配齐合服卡库和卡片脚本后可回放 `0x200`、`0x400` 录像。 |
-| [mycard 独立核心构建](https://github.com/Abosulte/ygopro-core/actions) | `ocgcore-windows` 的 x86/x64 DLL，或 `ocgcore-linux` 的 x64 SO，以及 `ftd-replay-rule` | 适用于能动态加载相同 ABI 内核的客户端。核心跟随本合服版本锁；宿主需传入完整录像选项并提供配套资源。 |
-| [nanahira 独立核心构建](https://github.com/Abosulte/ygopro-core-nanahira/actions) | Windows x64 `ocgcore-windows-ftd` 和 `ftd-replay-rule` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
+| [经典 YGOPro](https://github.com/Abosulte/ygopro/releases) | 按架构选择 `YGOPro-windows-*.zip`，并下载 `ftd-replay-rule.zip` | 自带配套 mycard 内核。配齐合服卡库和卡片脚本后可回放 `0x200`、`0x400` 录像。 |
+| [mycard 独立内核](https://github.com/Abosulte/ygopro-core/releases) | `ocgcore-windows-ftd.zip`（x86、x64 DLL）和 `ftd-replay-rule.zip` | 核心跟随合服版本锁。宿主需要兼容内核 ABI，传入完整录像选项并提供配套资源。 |
+| [nanahira 独立内核](https://github.com/Abosulte/ygopro-core-nanahira/releases) | `ocgcore-windows-ftd.zip`（x64 DLL）和 `ftd-replay-rule.zip` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
 
-在 GitHub 登录后，到运行页底部的 **Artifacts** 下载。需要后续版本时，从各仓库的 Actions 选择 **ftd** 分支最近一次成功且有产物的构建。
+打开对应的 Releases 页面，在同一版本的 **Assets** 中下载程序或内核和回放规则包。两个独立内核的压缩包同名，请按客户端选择仓库。
+
+如需 mycard 的 Linux x64 动态库，请登录 GitHub，打开该版本发布说明中的**构建记录**，在 **Artifacts** 下载 `ocgcore-linux-ftd`。
 
 ## 安装补丁
 
@@ -26,7 +28,7 @@
 
 | 客户端 | `special.lua` 安装位置 |
 | --- | --- |
-| 经典 YGOPro | `expansions\script\special.lua`。在 `system.conf` 中设定 `prefer_expansion_script = 1`。 |
+| 经典 YGOPro | `expansions\script\special.lua` |
 | YGOPro2 | `expansions\script\special.lua`。`expansions` 与 `YGOPro2_Data` 同级。 |
 | MDPro3 | 将脚本打包为 `Expansions\MDPro3-FTD-Replay-Rule.ypk`，包内路径为 `expansions/script/special.lua`。回放读取器从已挂载的压缩包查找该脚本，单独放置散文件不会被读取。 |
 
@@ -34,6 +36,8 @@ MDPro3 的 `.ypk` 制作方法：在临时目录中创建 `expansions\script\` �
 
 回放还需要与录像配套的 `cards.cdb`、基础脚本和 TTT-MIX 扩展脚本，可从合服部署的资源目录取得。经典 YGOPro 将录像放入 `replay/`。独立内核要求宿主把完整的录像选项传给 `start_duel`。没有 `0x400` 的历史录像按原规则回放，请使用该录像配套的内核和资源。
 
-三个项目每六小时检查更新。经典客户端跟随 Fluorohydride 客户端及合服资源，mycard 独立核心跟随合服的版本锁和补丁，nanahira 独立核心从 GitHub 镜像检查更新。nanahira 切换镜像时确认其包含锁定提交 `db8450d`，且同步只接受当前基线的后继提交。 [nanahira GitHub 镜像](https://github.com/purerosefallen/ygopro-core/tree/master)
+三个项目每六小时检查一次上游。有变化时创建或更新一个同步 PR，人工审核后用 **Create a merge commit** 合并到 `ftd`，保留原始提交历史。`master` 跟进已审核的上游原始提交，`ftd` 保留补丁。构建成功后自动发布，定时检查本身不出包。
+
+经典客户端跟随 [Fluorohydride/ygopro](https://github.com/Fluorohydride/ygopro/tree/master)，并检查配套核心、回放补丁和脚本。mycard 内核跟随[合服版本锁](https://github.com/Abosulte/ygopro-ftd/blob/main/upstream.lock) 的 `CORE`，nanahira 内核跟随 [purerosefallen/ygopro-core](https://github.com/purerosefallen/ygopro-core/tree/master) 的 `master`。
 
 [返回部署说明](../README.md)
