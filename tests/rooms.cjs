@@ -73,7 +73,7 @@ function startRoom(spec) {
   const seats = mode === 2 ? 4 : 2;
   const games = mode === 1 ? 2 : 1;
   const expected = ftd || rule < 3 ? draw : 0;
-  const options = (rule << 16) | 0x400 | (ftd ? 0x200 : 0) | (mode === 2 ? 0x20 : 0) | (ns ? 0x10 : 0);
+  const options = (rule << 16) | (mode === 2 ? 0x20 : 0) | (ns ? 0x10 : 0);
   const sockets = new Set(), ready = new Set();
   let replays, rejected = false;
   const lobby = Promise.withResolvers(), finished = Promise.withResolvers();
@@ -305,7 +305,17 @@ function startRoom(spec) {
         await delay(100);
       }
       assert.equal(files.length, games, 'persisted YRP count ' + pass);
+      const seeds = new Set();
       for (const [i, file] of files.entries()) {
+        const seed = replays[i].subarray(32,64);
+        assert.equal(seed.length, 32);
+        assert.equal(seed[20], 1);
+        assert.equal(seed[21], ftd ? 3 : 2, pass);
+        const hash = require('node:crypto').createHash('sha256')
+          .update('Abosulte/ygopro-408/room-rules').update(seed.subarray(0,22)).digest();
+        assert.deepEqual(seed.subarray(22), hash.subarray(0,10));
+        seeds.add(seed.toString('hex'));
+        assert.equal(seeds.size, i + 1, 'reused match seed');
         const target = path.resolve(dir, file);
         assert.deepEqual(fs.readFileSync(target), replays[i], 'STOC_REPLAY vs persisted YRP');
         execFileSync(path.resolve('ygopro/check-core'), [target, String(options), String(expected), String(draw)],

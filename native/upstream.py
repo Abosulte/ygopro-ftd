@@ -4,6 +4,7 @@ from contextlib import closing
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -191,11 +192,9 @@ def fetch(work):
         git(repo, "apply", patch)
         print(f"Applied {key}.patch to {locks[key.upper()]}")
     definitions = (server / "ocgcore/common.h").read_text()
-    for bit, expected in (("200", "DUEL_FIRST_TURN_DRAW"),
-                          ("400", "DUEL_DISABLE_EXTRA_MONSTER_ZONES")):
-        names = re.findall(rf"^#define\s+(DUEL_\w+)\s+0x0*{bit}\b", definitions, re.M)
-        if names != [expected]:
-            raise ValueError(f"Review conflicting duel flag 0x{bit}: {names}")
+    if "DUEL_FIRST_TURN_DRAW" in definitions or "DUEL_DISABLE_EXTRA_MONSTER_ZONES" in definitions:
+        raise ValueError("Private 408 options must not be defined")
+    shutil.copyfile(ROOT / "native/rules408.h", server / "ocgcore/rules408.h")
 
 
 if __name__ == "__main__":

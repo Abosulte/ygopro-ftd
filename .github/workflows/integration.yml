@@ -43,12 +43,12 @@ jobs:
           FTD_PREBUILT=localhost:5000/ftd:ci bash deploy.sh
           EXACT_ROOMS=1 bash verify.sh
       - name: Export the tested image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
         run: |
           docker save ygopro-ftd-mycard:local | gzip > ftd-linux-amd64.tar.gz
           sha256sum ftd-linux-amd64.tar.gz > ftd-linux-amd64.tar.gz.sha256
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
         with:
           name: ftd-linux-amd64
           path: ftd-linux-amd64.tar.gz*

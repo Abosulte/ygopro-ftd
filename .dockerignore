@@ -15,6 +15,5 @@
 !tests/*.cjs
 !config/
 !config/default.json
-!expansions/
-!expansions/script/
-!expansions/script/special.lua
+!native/rules408.h
+!rules408.lock

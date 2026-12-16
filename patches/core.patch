@@ -1,18 +1,25 @@
-diff --git a/common.h b/common.h
-index 75f09aa..705ad88 100644
---- a/common.h
-+++ b/common.h
-@@ -424,6 +424,8 @@ inline bool check_playerid(int32_t playerid) {
- #define DUEL_SIMPLE_AI			0x40
- #define DUEL_RETURN_DECK_TOP	0x80
- #define DUEL_REVEAL_DECK_SEQ	0x100
-+#define DUEL_FIRST_TURN_DRAW	0x200
-+#define DUEL_DISABLE_EXTRA_MONSTER_ZONES 0x400
+diff --git a/duel.h b/duel.h
+index 3048f86..6328d2a 100644
+--- a/duel.h
++++ b/duel.h
+@@ -11,6 +11,7 @@
+ #include "common.h"
+ #include "sort.h"
+ #include "mtrandom.h"
++#include "rules408.h"
+ #include <set>
+ #include <unordered_set>
+ #include <vector>
+@@ -30,6 +31,7 @@ public:
+ 	interpreter* lua;
+ 	field* game_field;
+ 	mtrandom random;
++	rules408::Rules room_rules{};
  
- //Activity
- #define ACTIVITY_SUMMON			1
+ 	std::vector<uint8_t> message_buffer;
+ 	std::unordered_set<card*> cards;
 diff --git a/field.cpp b/field.cpp
-index a7c3755..c88f57f 100644
+index a7c3755..4ee570c 100644
 --- a/field.cpp
 +++ b/field.cpp
 @@ -1841,7 +1841,8 @@ int32_t field::get_summon_count_limit(uint8_t playerid) {
@@ -21,10 +28,69 @@ index a7c3755..c88f57f 100644
  int32_t field::get_draw_count(uint8_t playerid) {
 -	if ((core.duel_rule >= 3) && (infos.turn_id == 1) && (infos.turn_player == playerid)) {
 +	if (infos.turn_id == 1 && infos.turn_player == playerid
-+	        && core.duel_rule >= MASTER_RULE3 && !(core.duel_options & DUEL_FIRST_TURN_DRAW)) {
++	        && core.duel_rule >= MASTER_RULE3 && !(pduel->room_rules.flags & rules408::first_draw)) {
  		return 0;
  	}
  	effect_set eset;
+diff --git a/field.h b/field.h
+index 7fc76f0..a53ef6e 100644
+--- a/field.h
++++ b/field.h
+@@ -366,6 +366,7 @@ public:
+ 	duel* pduel{};
+ 	player_info player[2];
+ 	card* temp_card{};
++	bool room_zones_registered{ false };
+ 	field_info infos;
+ 	//lpcost cost[2];
+ 	field_effect effects;
+diff --git a/ocgapi.cpp b/ocgapi.cpp
+index a49a39a..b85acb2 100644
+--- a/ocgapi.cpp
++++ b/ocgapi.cpp
+@@ -73,6 +73,8 @@ intptr_t create_duel_v2(uint32_t seed_sequence[]) {
+ 	duel* pduel = new duel();
+ 	duel_set.insert(pduel);
+ 	pduel->random.seed(seed_sequence, SEED_COUNT);
++	static_assert(SEED_COUNT == 8, "YRP2 requires eight seed words");
++	pduel->room_rules = rules408::decode(seed_sequence);
+ 	pduel->rng_version = 2;
+ 	return (intptr_t)pduel;
+ }
+@@ -81,6 +83,24 @@ void start_duel(intptr_t pduel, uint32_t options) {
+ 	uint16_t duel_rule = options >> 16;
+ 	uint16_t duel_options = options & 0xffff;
+ 	pd->game_field->core.duel_options |= duel_options;
++	if(pd->room_rules.status == rules408::Status::unsupported) {
++		interpreter::sprintf(pd->strbuffer, "%s", "Unsupported 408 YRP2 rule version or flags");
++		handle_message(pd, 1);
++		pd->write_buffer8(MSG_RETRY);
++		return;
++	}
++	auto* board = pd->game_field;
++	if((pd->room_rules.flags & rules408::disable_zones) && !board->room_zones_registered) {
++		// Equivalent to GlobalEffect + Duel.RegisterEffect(effect, 0).
++		auto* e = pd->new_effect();
++		e->owner = board->temp_card;
++		e->effect_owner = 0;
++		e->type = EFFECT_TYPE_FIELD;
++		e->code = EFFECT_DISABLE_FIELD;
++		e->value = 0x00600060;
++		board->add_effect(e, 0);
++		board->room_zones_registered = true;
++	}
+ 	if (duel_rule >= 1 && duel_rule <= CURRENT_RULE)
+ 		pd->game_field->core.duel_rule = duel_rule;
+ 	else if(options & DUEL_OBSOLETE_RULING)		//provide backward compatibility with replay
+@@ -151,6 +171,8 @@ int32_t get_message(intptr_t pduel, uint8_t* buf) {
+ }
+ uint32_t process(intptr_t pduel) {
+ 	duel* pd = (duel*)pduel;
++	if(pd->room_rules.status == rules408::Status::unsupported)
++		return PROCESSOR_END | pd->buffer_size();
+ 	uint32_t result = 0; 
+ 	do {
+ 		result = pd->game_field->process();
 diff --git a/processor.cpp b/processor.cpp
 index f350e9c..9a22b74 100644
 --- a/processor.cpp
@@ -48,19 +114,3 @@ index f350e9c..9a22b74 100644
  		}
  		add_process(PROCESSOR_PHASE_EVENT, 0, 0, 0, PHASE_DRAW, 0);
  		return FALSE;
---- a/ocgapi.cpp
-+++ b/ocgapi.cpp
-@@ -81,6 +81,13 @@
- 	uint16_t duel_rule = options >> 16;
- 	uint16_t duel_options = options & 0xffff;
- 	pd->game_field->core.duel_options |= duel_options;
-+	if ((duel_options & DUEL_DISABLE_EXTRA_MONSTER_ZONES)
-+	    && !preload_script(pduel, "./expansions/script/special.lua")) {
-+		interpreter::sprintf(pd->strbuffer, "%s", "0x400 requires expansions/script/special.lua");
-+		handle_message(pd, 1);
-+		pd->write_buffer8(MSG_RETRY);
-+		return;
-+	}
- 	if (duel_rule >= 1 && duel_rule <= CURRENT_RULE)
- 		pd->game_field->core.duel_rule = duel_rule;
- 	else if(options & DUEL_OBSOLETE_RULING)		//provide backward compatibility with replay

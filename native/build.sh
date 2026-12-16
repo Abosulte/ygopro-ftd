@@ -44,7 +44,6 @@ fi
     test -s "$app/windbot/WindBot.exe"
 )
 python3 "$root/native/resources.py" "$work" "$app"
-cp "$root/expansions/script/special.lua" "$app/ygopro/expansions/script/"
 if [[ -x $app/ygopro/check-core ]]; then
     (cd "$app/ygopro" && ./check-core)
 fi

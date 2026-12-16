@@ -1,0 +1,109 @@
+diff --git a/common.h b/common.h
+index 9ee49a4..4a17ac7 100644
+--- a/common.h
++++ b/common.h
+@@ -445,9 +445,6 @@ enum LuaParamType : int32_t {
+ #define DUEL_SIMPLE_AI			0x40
+ #define DUEL_RETURN_DECK_TOP	0x80
+ #define DUEL_REVEAL_DECK_SEQ	0x100
+-// Custom: first turn draw (FTD). Off by default; opt-in via duel options.
+-#define DUEL_FIRST_TURN_DRAW	0x200
+-#define DUEL_DISABLE_EXTRA_MONSTER_ZONES 0x400
+ 
+ //Activity
+ #define ACTIVITY_SUMMON			1
+diff --git a/duel.h b/duel.h
+index 2fd0cfd..49b5783 100644
+--- a/duel.h
++++ b/duel.h
+@@ -11,6 +11,7 @@
+ #include "common.h"
+ #include "sort.h"
+ #include "mtrandom.h"
++#include "rules408.h"
+ #include "metadata.h"
+ #include <set>
+ #include <unordered_set>
+@@ -33,6 +34,7 @@ public:
+ 	interpreter* lua;
+ 	field* game_field;
+ 	mtrandom random;
++	rules408::Rules room_rules{};
+ 	metadata meta;
+ 
+ 	std::vector<uint8_t> message_buffer;
+diff --git a/field.cpp b/field.cpp
+index 99ef29b..7d7be78 100644
+--- a/field.cpp
++++ b/field.cpp
+@@ -1867,7 +1867,7 @@ int32_t field::get_summon_count_limit(uint8_t playerid) {
+ 	return count;
+ }
+ int32_t field::get_draw_count(uint8_t playerid) {
+-	if (!(core.duel_options & DUEL_FIRST_TURN_DRAW) && (core.duel_rule >= 3) && (infos.turn_id == 1) && (infos.turn_player == playerid)) {
++	if (!(pduel->room_rules.flags & rules408::first_draw) && (core.duel_rule >= 3) && (infos.turn_id == 1) && (infos.turn_player == playerid)) {
+ 		return 0;
+ 	}
+ 	effect_set eset;
+diff --git a/field.h b/field.h
+index 9d386e9..febdca4 100644
+--- a/field.h
++++ b/field.h
+@@ -368,6 +368,7 @@ public:
+ 	duel* pduel{};
+ 	player_info player[2];
+ 	card* temp_card{};
++	bool room_zones_registered{ false };
+ 	field_info infos;
+ 	//lpcost cost[2];
+ 	field_effect effects;
+diff --git a/ocgapi.cpp b/ocgapi.cpp
+index b7bdf5d..352b7fe 100644
+--- a/ocgapi.cpp
++++ b/ocgapi.cpp
+@@ -84,6 +84,8 @@ intptr_t create_duel_v2_ex(uint32_t seed_sequence[], uint32_t create_flags) {
+ 	duel* pduel = new duel(create_flags);
+ 	duel_set.insert(pduel);
+ 	pduel->random.seed(seed_sequence, SEED_COUNT);
++	static_assert(SEED_COUNT == 8, "YRP2 requires eight seed words");
++	pduel->room_rules = rules408::decode(seed_sequence);
+ 	pduel->rng_version = 2;
+ 	pduel->lua->preloaded = FALSE;
+ 	return (intptr_t)pduel;
+@@ -98,13 +100,24 @@ void start_duel(intptr_t pduel, uint32_t options) {
+ 	uint16_t duel_rule = options >> 16;
+ 	uint16_t duel_options = options & 0xffff;
+ 	pd->game_field->core.duel_options |= duel_options;
+-	if ((duel_options & DUEL_DISABLE_EXTRA_MONSTER_ZONES)
+-	    && !preload_script(pduel, "./expansions/script/special.lua")) {
+-		interpreter::sprintf(pd->strbuffer, "%s", "0x400 requires expansions/script/special.lua");
++	if(pd->room_rules.status == rules408::Status::unsupported) {
++		interpreter::sprintf(pd->strbuffer, "%s", "Unsupported 408 YRP2 rule version or flags");
+ 		handle_message(pd, 1);
+ 		pd->write_buffer8(MSG_RETRY);
+ 		return;
+ 	}
++	auto* board = pd->game_field;
++	if((pd->room_rules.flags & rules408::disable_zones) && !board->room_zones_registered) {
++		// Equivalent to GlobalEffect + Duel.RegisterEffect(effect, 0).
++		auto* e = pd->new_effect();
++		e->owner = board->temp_card;
++		e->effect_owner = 0;
++		e->type = EFFECT_TYPE_FIELD;
++		e->code = EFFECT_DISABLE_FIELD;
++		e->value = 0x00600060;
++		board->add_effect(e, 0);
++		board->room_zones_registered = true;
++	}
+ 	if (duel_rule >= 1 && duel_rule <= CURRENT_RULE)
+ 		pd->game_field->core.duel_rule = duel_rule;
+ 	else if(options & DUEL_OBSOLETE_RULING)		//provide backward compatibility with replay
+@@ -175,6 +188,8 @@ int32_t get_message(intptr_t pduel, uint8_t* buf) {
+ }
+ uint32_t process(intptr_t pduel) {
+ 	duel* pd = (duel*)pduel;
++	if(pd->room_rules.status == rules408::Status::unsupported)
++		return PROCESSOR_END | pd->buffer_size();
+ 	pd->lua->use_param_context(interpreter::param_context::PROCESS);
+ 	uint32_t result = 0; 
+ 	do {
