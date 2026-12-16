@@ -250,3 +250,32 @@ index 5a04373..b9c52ae 100644
  		DuelEndProc();
  	}
  }
+diff --git a/gframe/data_manager.cpp b/gframe/data_manager.cpp
+--- a/gframe/data_manager.cpp
++++ b/gframe/data_manager.cpp
+@@ -6,4 +6,5 @@
+ #include "file_system.h"
+ #include <sqlite3.h>
++#include <unordered_set>
+ #ifdef SERVER_ZIP_SUPPORT
+ #include <IFileSystem.h>
+@@ -39,4 +40,10 @@
+ }
+ bool DataManager::ReadDB(sqlite3* pDB) {
++#ifdef YGOPRO_SERVER_MODE
++	// The Chinese database may advance before the matching server scripts.
++	static const std::unordered_set<uint32_t> pending_cards{
++#include "pending_cards.inc"
++	};
++#endif
+ 	sqlite3_stmt* pStmt = nullptr;
+ 	int texts_offset = DATAS_COUNT;
+@@ -50,4 +57,8 @@
+ 			return Error(pDB, pStmt);
+ 		uint32_t code = static_cast<uint32_t>(sqlite3_column_int64(pStmt, 0));
++#ifdef YGOPRO_SERVER_MODE
++		if(pending_cards.count(code))
++			continue;
++#endif
+ 		auto& cd = _datas[code];
+ 		cd.code = code;
