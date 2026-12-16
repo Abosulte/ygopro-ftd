@@ -10,7 +10,7 @@
 | [mycard 独立内核](https://github.com/Abosulte/ygopro-core/releases) | `ocgcore-windows-ftd.zip`（x86、x64 DLL）和 `ftd-replay-rule.zip` | 核心跟随合服版本锁。宿主需要兼容内核 ABI，传入完整录像选项并提供配套资源。 |
 | [nanahira 独立内核](https://github.com/Abosulte/ygopro-core-nanahira/releases) | `ocgcore-windows-ftd.zip`（x64 DLL）和 `ftd-replay-rule.zip` | 适用于 ABI 匹配的 nanahira 客户端。支持这两个选项位，跨内核精确重放 mycard 录像未经验证。 |
 
-打开对应的 Releases 页面，在同一版本的 **Assets** 中下载程序或内核和回放规则包。两个独立内核的压缩包同名，请按客户端选择仓库。
+打开对应的 Releases 页面，在同一版本的 **Assets** 中下载程序或内核和回放规则包。两个独立内核的发布页都提供 `MDPro3-FTD-Replay-Rule.ypk`，MDPro3 下载该文件作为回放规则包。两个独立内核的附件同名，请按客户端选择仓库。
 
 如需 mycard 的 Linux x64 动态库，请登录 GitHub，打开该版本发布说明中的**构建记录**，在 **Artifacts** 下载 `ocgcore-linux-ftd`。
 
@@ -26,15 +26,15 @@
 
 ## 播放合服录像
 
-带 `0x4000` 的录像需要加载 `special.lua`。从补丁同一次构建的 `ftd-replay-rule` 产物中解出该脚本，按下表安装。各路径均相对于对应客户端的 `.exe` 所在目录。
+带 `0x4000` 的录像需要加载 `special.lua`。从补丁同一版本下载对应规则包，按下表安装。各路径均相对于对应客户端的 `.exe` 所在目录。
 
-| 客户端 | `special.lua` 安装位置 |
+| 客户端 | 规则包及安装位置 |
 | --- | --- |
-| 经典 YGOPro | `expansions\script\special.lua` |
-| YGOPro2 | `expansions\script\special.lua`|
-| MDPro3 | 将脚本打包为 `Expansions\MDPro3-FTD-Replay-Rule.ypk`，包内路径为 `expansions/script/special.lua`。回放读取器从已挂载的压缩包查找该脚本，单独放置散文件不会被读取。 |
+| 经典 YGOPro | 从 `ftd-replay-rule.zip` 解出脚本到 `expansions\script\special.lua`。 |
+| YGOPro2 | 从 `ftd-replay-rule.zip` 解出脚本到 `expansions\script\special.lua`。 |
+| MDPro3 | 将下载的整个 YPK 放进 `Expansions\MDPro3-FTD-Replay-Rule.ypk`，然后重启客户端。包内路径为 `expansions/script/special.lua`。 |
 
-MDPro3 的 `.ypk` 制作方法：在临时目录中创建 `expansions\script\` 并放入 `special.lua`，用 ZIP 格式压缩整个 `expansions` 文件夹，再将压缩包改名为 `MDPro3-FTD-Replay-Rule.ypk`。打开压缩包确认顶层是小写的 `expansions`，且 `special.lua` 位于它下面的 `script` 中。将 `.ypk` 放进 `MDPro3.exe` 同级的 `Expansions\`，然后重启客户端。可与已有的 `TTT-MIX.ypk` 并存。
+MDPro3 的规则包可与已有的 `TTT-MIX.ypk` 并存。回放旧版录像时，继续使用与录制版本配套的内核和规则包。
 
 回放还需要与录像配套的 `cards.cdb`、基础脚本和 TTT-MIX 扩展脚本，可从合服部署的资源目录取得。经典 YGOPro 将录像放入 `replay/`。独立内核要求宿主把完整的录像选项传给 `start_duel`。
 

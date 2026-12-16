@@ -41,6 +41,8 @@
 
 联机时由服务器执行房规。播放 YRP2 录像时，客户端内核需要识别 `0x8000`（先攻首抽）和 `0x4000`（禁用额外怪兽区），并加载匹配的卡库、基础脚本、扩展脚本和区域规则。升级前的录像请使用对应的旧版补丁。
 
+MDPro3 从适配其内核的发布页下载同一版本的 `ocgcore-windows-ftd.zip` 和 `MDPro3-FTD-Replay-Rule.ypk`。按下方指南替换 DLL，并把整个 YPK 文件放进 `MDPro3.exe` 同级的 `Expansions/`。下载入口见 [mycard 内核](https://github.com/Abosulte/ygopro-core/releases)和 [nanahira 内核](https://github.com/Abosulte/ygopro-core-nanahira/releases)。
+
 [下载内核和安装补丁](docs/clients.md) · [经典 YGOPro、YGOPro2 与 MDPro3 回放配置](docs/clients.md#播放合服录像)
 
 ## 快速部署
