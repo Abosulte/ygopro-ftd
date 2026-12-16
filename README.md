@@ -49,8 +49,8 @@
 
 | 方式 | 所需环境 | 日常管理 |
 | --- | --- | --- |
-| [Docker](#docker-一键部署) | Linux、Git、Bash、`flock`、Docker Engine、支持 `--wait` 的 Compose v2 | Compose，状态保存在命名卷中 |
-| [Linux 原生](#linux-原生源码部署) | Debian 12 或 Ubuntu 22.04 / 24.04，x86_64 或 aarch64 | 前台或 systemd 用户服务 |
+| [Docker](#docker-一键部署) | Linux、Git、Bash、`flock`、Docker Engine、支持 `--wait` 的 Compose v2 | [Docker 开机自启](#docker-开机自启)，状态保存在命名卷中 |
+| [Linux 原生](#linux-原生源码部署) | Debian 12 或 Ubuntu 22.04 / 24.04，x86_64 或 aarch64 | 前台或 [systemd 用户服务开机自启](#systemd-用户服务开机自启) |
 
 ### Docker 一键部署
 
@@ -69,6 +69,17 @@ FTD_PREBUILT=ghcr.io/abosulte/ygopro-ftd:main bash deploy.sh && bash verify.sh
 ```
 
 在仓库根目录执行 `docker compose --env-file .state/mycard.env ps`，检查 `srvpro` 为 `healthy`。更改端口、查看日志或恢复端口快照见 [Docker 配置](docs/operations.md#docker-配置)。
+
+#### Docker 开机自启
+
+[Compose 配置](compose.yaml) 已为 `srvpro` 设置 `restart: unless-stopped`。使用系统级 Docker Engine 和 systemd 时，首次部署后执行以下命令。两服共用同一台主机时只需设置一次。
+
+```bash
+sudo systemctl enable --now docker.service containerd.service
+systemctl is-enabled docker.service containerd.service
+```
+
+两项都应显示 `enabled`。主机重启后，在仓库根目录运行 `docker compose --env-file .state/mycard.env ps srvpro`，确认恢复为 `healthy`。手动停止或删除的容器不会随主机启动，需执行 `docker compose --env-file .state/mycard.env up -d --no-build --wait srvpro` 恢复。
 
 ### Linux 原生源码部署
 
@@ -90,7 +101,7 @@ CHECK_ONLY=1 bash deploy-source.sh &&
   bash native/run.sh
 ```
 
-另开终端进入同一仓库，运行 `bash native/verify.sh`。长期运行可按 [systemd 用户服务](docs/operations.md#systemd-用户服务) 配置开机启动。
+另开终端进入同一仓库，运行 `bash native/verify.sh`。验收后按下方步骤配置开机自启。
 
 | `DEPS_MODE` | 原生部署的依赖策略 |
 | --- | --- |
@@ -99,6 +110,43 @@ CHECK_ONLY=1 bash deploy-source.sh &&
 | `system` | 仅使用系统提供的受管依赖，检测不通过时停止 |
 
 例如 `DEPS_MODE=bundled bash deploy-source.sh`。每次构建的版本和来源保存在 `.native/current/dependencies.txt`。服务重启沿用已发布的 Node 和引擎库。[依赖检查、缓存和固定生产配置](docs/operations.md#原生依赖模式)
+
+#### systemd 用户服务开机自启
+
+先在运行 `bash native/run.sh` 的终端按 Ctrl+C 停止前台实例。用原服务账号登录，以下命令假定仓库在 `~/ygopro-ftd`。其他目录请修改下方两处路径。已有同名服务时保留原文件，核对路径和[自定义端口](docs/operations.md#systemd-用户服务)后跳到启用步骤。
+
+```bash
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/ygopro-ftd-mycard.service <<'UNIT'
+[Unit]
+Description=YGOPro mycard FTD
+After=network.target
+
+[Service]
+WorkingDirectory=%h/ygopro-ftd
+ExecStart=/bin/bash %h/ygopro-ftd/native/run.sh
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy=default.target
+UNIT
+```
+
+在服务账号的终端执行以下命令。第一条用管理员权限开启 `linger`，让服务在主机启动后无需登录即可运行。其余命令用服务账号执行。
+
+```bash
+sudo loginctl enable-linger "$(id -un)"
+systemctl --user daemon-reload
+systemctl --user enable --now ygopro-ftd-mycard.service
+systemctl --user is-enabled ygopro-ftd-mycard.service
+systemctl --user is-active ygopro-ftd-mycard.service
+loginctl show-user "$(id -un)" -p Linger
+```
+
+最后三条应依次显示 `enabled`、`active` 和 `Linger=yes`。主机重启后，在仓库根目录运行 `bash native/verify.sh` 验收入房和回放。排查启动失败时查看 `journalctl --user -u ygopro-ftd-mycard.service -b --no-pager`。
 
 ## 验证、管理和录像
 
