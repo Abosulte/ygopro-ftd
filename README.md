@@ -123,6 +123,6 @@ CHECK_ONLY=1 bash deploy-source.sh &&
 
 [架构说明](docs/architecture.md) 记录房规解析、录像标记、上游补丁与自动更新流程。提交房规变更时，请同时检查普通房与 FTD 房、实战和录像。报告问题时请附提交版本、部署方式、完整房规与脱敏日志。
 
-网关基于 [mycard/srvpro](https://github.com/mycard/srvpro)，服务端来自 [mycard/ygopro](https://github.com/mycard/ygopro/tree/server)，中文卡库单独跟进 [mycard/ygopro-database](https://github.com/mycard/ygopro-database/blob/master/locales/zh-CN/cards.cdb)，配套使用 [决斗内核](https://github.com/mycard/ygopro-core)、[基础脚本](https://github.com/mycard/ygopro-scripts) 和 [WindBot](https://github.com/mycard/windbot)。[TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) 提供优先加载的扩展脚本与禁限表，保留 mycard 原始资源。
+网关基于 [mycard/srvpro](https://github.com/mycard/srvpro)，服务端与全卡库来自 [mycard/ygopro](https://github.com/mycard/ygopro/tree/server)，配套使用 [决斗内核](https://github.com/mycard/ygopro-core)、[基础脚本](https://github.com/mycard/ygopro-scripts) 和 [WindBot](https://github.com/mycard/windbot)。[TTT-MIX](https://github.com/MasterYuten/ygo_TTT-MIX/tree/main/TTT-MIX) 提供优先加载的扩展脚本与禁限表。禁限表可先于服务端卡库更新，[暂未收录的卡号仍保留在原表中](docs/architecture.md#禁限表与服务端卡库的更新时间差)。
 
 项目许可证见 [GNU GPL v2](LICENSE)。
