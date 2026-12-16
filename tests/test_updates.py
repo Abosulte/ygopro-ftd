@@ -43,17 +43,16 @@ class UpdateTests(unittest.TestCase):
                 (folder / "TTT-MIX").mkdir()
                 (folder / "TTT-MIX/lflist.conf").write_text("!first\n2 0\n!second\n3 1\n")
             else:
-                self.assertEqual(key, "DATABASE")
-                path = folder / "locales/zh-CN/cards.cdb"
-                self.assertEqual(paths, ("/locales/zh-CN/cards.cdb",))
-                path.parent.mkdir(parents=True)
+                self.assertEqual(key, "YGOPRO")
+                path = folder / "cards.cdb"
+                self.assertEqual(paths, ("/cards.cdb",))
                 with closing(sqlite3.connect(path)) as db, db:
                     db.execute("CREATE TABLE datas(id)")
                     db.executemany("INSERT INTO datas VALUES (?)", [(1,)] if rev == "old" else [(1,), (2,), (3,)])
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(upstream, "checkout", fixture), \
                 patch("builtins.print") as warning:
-            upstream.report_new_cards(Path(tmp), {"DATABASE": "old"}, {"DATABASE": "new", "TTT": "mix"})
+            upstream.report_new_cards(Path(tmp), {"YGOPRO": "old"}, {"YGOPRO": "new", "TTT": "mix"})
             warning.assert_called_once_with("::warning::Review new cards outside the first TTT list: [3]")
 
     def start_patch(self, p):
@@ -151,30 +150,34 @@ class UpdateTests(unittest.TestCase):
         with patch.object(upstream, "git", git):
             self.assertEqual(upstream.gitlinks("."), {k: lock[k] for k in ("SCRIPT", "CORE")})
 
-    def test_database_advances_only_for_chinese_file_changes(self):
+    def test_list_advances_without_server_then_server_catches_up(self):
         lock = propose.LOCK
         old = upstream.read_lock(lock)
-        head = "a" * 40
-        changed = False
+        self.assertEqual(list(old), ["SRVPRO", "YGOPRO", "CORE", "SCRIPT", "TTT", "WINDBOT"])
+        heads = dict(old, TTT="a" * 40)
 
         def git(_, *args, **kwargs):
             if args[0] == "rev-parse":
                 rev, path = args[1].split(":")
-                self.assertEqual(path, "locales/zh-CN/cards.cdb")
-                return "new" if changed and rev == head else "old"
+                return rev if path == "TTT-MIX/lflist.conf" else "unchanged"
             key = next(k for k, (url, _) in upstream.REPOS.items() if args[-2] == url)
-            return head if key == "DATABASE" else old[key]
+            return heads[key]
 
         with patch.object(upstream, "LOCK", lock), patch.object(upstream, "git", git), \
                 patch.object(upstream, "advances", return_value=True), \
+                patch.object(upstream, "checkout") as checkout, \
+                patch.object(upstream, "checked_links", return_value={k: old[k] for k in upstream.LINKS}), \
                 patch.object(upstream, "report_new_cards") as review:
             upstream.update()
-            self.assertEqual(upstream.read_lock(lock), old)
+            first = upstream.read_lock(lock)
+            self.assertEqual(first, heads)
+            checkout.assert_not_called()
             review.assert_not_called()
-            changed = True
+            heads["YGOPRO"] = "b" * 40
             upstream.update()
-            self.assertEqual(upstream.read_lock(lock), dict(old, DATABASE=head))
+            self.assertEqual(upstream.read_lock(lock), heads)
             review.assert_called_once()
+            self.assertEqual(review.call_args.args[1:], (first, heads))
 
 
 class CardResources(unittest.TestCase):
@@ -184,47 +187,64 @@ class CardResources(unittest.TestCase):
         self.work = Path(tmp.name)
         self.server = self.work / "ygopro"
         self.mix = self.work / "ttt/TTT-MIX"
-        self.new = self.work / "database" / resources.DATABASE_PATH
         for folder in (self.server / "gframe", self.server / "script", self.mix / "script",
-                       self.new.parent, self.work / "windbot/Decks"):
+                       self.work / "windbot"):
             folder.mkdir(parents=True)
         for name in ("constant", "utility", "procedure", "c1"):
             (self.server / f"script/{name}.lua").write_text("return true")
         (self.mix / "script/c1.lua").write_text("return true")
         (self.server / "gframe/config.h").write_text("test")
         (self.server / "lflist.conf").write_text("!base\n")
-        (self.mix / "lflist.conf").write_text("".join(
-            f"!{title}\n2 0\n" for title in ("2006.3.1", "2005.4.1 TCG", "2007.9.1")))
+        self.banlist = self.mix / "lflist.conf"
+        self.banlist.write_bytes(b"!2006.3.1\n2 0\n!2005.4.1 TCG\n1 0\n2 1\n!2007.9.1\n1 0\n2 2\n")
         (self.work / "windbot/bots.json").write_text('{"windbots":[{"deck":"Chaos408"}]}')
-        for path, rows in ((self.server / "cards.cdb", [(1, 0, 2)]),
-                           (self.new, [(1, 0, 2), (2, 0, 2), (3, 0, 0x11), (4, 0, 0x4001),
-                                       (5, 1, 2), (6, 0, 0x1000011)])):
-            with closing(sqlite3.connect(path)) as db, db:
-                db.execute("CREATE TABLE datas(id, alias, type)")
-                db.executemany("INSERT INTO datas VALUES (?,?,?)", rows)
+        self.database = self.server / "cards.cdb"
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("CREATE TABLE datas(id)")
+            db.execute("INSERT INTO datas VALUES (1)")
 
-    def test_no_placeholder_scripts_or_database_edits(self):
-        self.assertEqual(resources.pending_cards(self.work), {2, 6})
-        (self.server / "script/c6.lua").write_text("return true")
-        resources.write_pending_cards(self.work)
-        compiled = self.server / "gframe/pending_cards.inc"
-        self.assertEqual(compiled.read_text(), "2u,\n")
-        app = self.work / "out"
+    def prepare(self, deck_id=1):
+        app = Path(tempfile.mkdtemp(dir=self.work))
         (app / "windbot/Decks").mkdir(parents=True)
-        (app / "windbot/Decks/AI_Chaos408.ydk").write_text("1\n" * 40)
+        (app / "windbot/Decks/AI_Chaos408.ydk").write_text(f"{deck_id}\n" * 40)
         resources.prepare(self.work, app)
-        for folder in ("ygopro", "windbot"):
-            self.assertEqual((app / folder / "cards.cdb").read_bytes(), self.new.read_bytes())
-        (self.mix / "script/c2.lua").write_text("return true")
-        resources.write_pending_cards(self.work)
-        self.assertEqual(compiled.read_bytes(), b"")
+        return app
 
-    def test_missing_script_requires_every_ttt_list_and_bot_to_exclude_card(self):
-        for limits in ({}, {2: 1}, {2: 2}):
-            with self.assertRaisesRegex(ValueError, "not forbidden"):
-                resources.check_pending({2}, {"A": {2: 0}, "B": limits}, [1])
-        with self.assertRaisesRegex(ValueError, "WindBot"):
-            resources.check_pending({2}, {"A": {2: 0}}, [2])
+    def test_keep_full_lists_and_server_database(self):
+        original = self.banlist.read_bytes()
+        server_db = self.database.read_bytes()
+        with patch("builtins.print") as log:
+            app = self.prepare()
+        log.assert_any_call("TTT-MIX list kept intact. IDs absent from server cards.cdb: 1 (first 20: [2])")
+        for folder in ("ygopro", "windbot"):
+            self.assertEqual((app / folder / "cards.cdb").read_bytes(), server_db)
+        self.assertEqual((app / "ygopro/expansions/lflist.conf").read_bytes(), original)
+        self.assertEqual((app / "ygopro/lflist.conf").read_bytes(), (self.server / "lflist.conf").read_bytes())
+
+    def test_server_catches_up_without_rewriting_list(self):
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("INSERT INTO datas VALUES (2)")
+        with patch("builtins.print") as log:
+            app = self.prepare()
+        self.assertNotIn("absent from server cards.cdb", str(log.call_args_list))
+        self.assertEqual((app / "ygopro/expansions/lflist.conf").read_bytes(), self.banlist.read_bytes())
+        self.assertEqual((app / "windbot/cards.cdb").read_bytes(), self.database.read_bytes())
+
+    def test_invalid_list_entries_still_fail(self):
+        original = self.banlist.read_bytes()
+        for entry in (b"0 0", b"4294967296 0", b"2 3", b"2\t0", b"bad 1"):
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "Invalid .*TTT-MIX"):
+                self.banlist.write_bytes(original + entry + b"\n")
+                self.prepare()
+
+    def test_unknown_script_still_fails(self):
+        (self.mix / "script/c3.lua").write_text("return true")
+        with self.assertRaisesRegex(ValueError, "scripts missing"):
+            self.prepare()
+
+    def test_unknown_bot_card_still_fails(self):
+        with self.assertRaisesRegex(ValueError, "Invalid WindBot deck"):
+            self.prepare(deck_id=2)
 
 
 class SourceLists(unittest.TestCase):
