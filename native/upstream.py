@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import time
 
+from resources import DATABASE_PATH, write_pending_cards
+
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "upstream.lock"
 REPOS = {
@@ -15,10 +17,12 @@ REPOS = {
     "YGOPRO": ("https://github.com/mycard/ygopro.git", "server"),
     "CORE": ("https://github.com/mycard/ygopro-core", "master"),
     "SCRIPT": ("https://github.com/mycard/ygopro-scripts", "master"),
+    "DATABASE": ("https://github.com/mycard/ygopro-database.git", "master"),
     "TTT": ("https://github.com/MasterYuten/ygo_TTT-MIX.git", "main"),
     "WINDBOT": ("https://github.com/mycard/windbot.git", "master"),
 }
 LINKS = {"CORE": "ocgcore", "SCRIPT": "script"}
+TRACKED_RESOURCES = {"DATABASE": (DATABASE_PATH,), "TTT": ("TTT-MIX/script", "TTT-MIX/lflist.conf")}
 
 
 def git(directory, *args, remote=False):
@@ -103,16 +107,16 @@ def checked_links(server, locks, temp):
 
 
 def report_new_cards(temp, old, new):
-    """Flag cards not restricted by the first TTT list when the server database changes."""
+    """Flag cards outside the first TTT list when the independent Chinese database changes."""
     import sqlite3
 
     def ids(name, rev):
         folder = temp / name
-        checkout(folder, "YGOPRO", rev, "/cards.cdb")
-        with closing(sqlite3.connect((folder / "cards.cdb").as_uri() + "?mode=ro", uri=True)) as db:
+        checkout(folder, "DATABASE", rev, "/" + DATABASE_PATH)
+        with closing(sqlite3.connect((folder / DATABASE_PATH).as_uri() + "?mode=ro", uri=True)) as db:
             return {row[0] for row in db.execute("SELECT id FROM datas")}
 
-    added = ids("new", new["YGOPRO"]) - ids("old", old["YGOPRO"])
+    added = ids("new", new["DATABASE"]) - ids("old", old["DATABASE"])
     if not added:
         return
     folder = temp / "list"
@@ -139,19 +143,19 @@ def update():
             if not advances(Path(temp) / key, url, branch, locks[key], head):
                 print(f"{key} GitHub head {head} does not descend from {locks[key]}; keeping pin")
                 continue
-            if key == "TTT":
+            if key in TRACKED_RESOURCES:
                 def resources(rev):
-                    return tuple(git(Path(temp) / key, "rev-parse", f"{rev}:TTT-MIX/{item}")
-                                 for item in ("script", "lflist.conf"))
+                    return tuple(git(Path(temp) / key, "rev-parse", f"{rev}:{item}")
+                                 for item in TRACKED_RESOURCES[key])
                 if resources(head) == resources(locks[key]):
-                    print("TTT-MIX scripts and list unchanged, keeping pin")
+                    print(f"{key} resources unchanged, keeping pin")
                     continue
             if key == "YGOPRO":
                 checkout(server, key, head, "/.gitmodules")
                 locks.update(checked_links(server, locks, temp))
             locks[key] = head
         previous = read_lock(LOCK)
-        if locks["YGOPRO"] != previous["YGOPRO"]:
+        if locks["DATABASE"] != previous["DATABASE"]:
             report_new_cards(Path(temp), previous, locks)
     LOCK.write_bytes("".join(f"{k}={locks[k]}\n" for k in REPOS).encode("ascii"))
 
@@ -179,7 +183,9 @@ def fetch(work):
         checkout(server / LINKS[key], key, commit)
     checkout(work / "srvpro", "SRVPRO", locks["SRVPRO"])
     checkout(work / "windbot", "WINDBOT", locks["WINDBOT"])
+    checkout(work / "database", "DATABASE", locks["DATABASE"], "/" + DATABASE_PATH)
     checkout(work / "ttt", "TTT", locks["TTT"], "/TTT-MIX/script/", "/TTT-MIX/lflist.conf")
+    write_pending_cards(work)
 
     # Program.cs is CRLF in Git. Keep the reviewable patch LF on all platforms.
     program = work / "windbot/Program.cs"

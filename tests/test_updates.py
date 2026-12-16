@@ -4,6 +4,7 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "native"))
 import propose
+import resources
 import upstream
 
 
@@ -35,21 +37,23 @@ class UpdateTests(unittest.TestCase):
         self.start_patch(patch.object(propose, "run", self.command))
 
     def test_review_new_cards_against_first_list_only(self):
-        import sqlite3
-
         def fixture(folder, key, rev, *paths):
             folder.mkdir()
             if key == "TTT":
                 (folder / "TTT-MIX").mkdir()
                 (folder / "TTT-MIX/lflist.conf").write_text("!first\n2 0\n!second\n3 1\n")
             else:
-                with closing(sqlite3.connect(folder / "cards.cdb")) as db, db:
+                self.assertEqual(key, "DATABASE")
+                path = folder / "locales/zh-CN/cards.cdb"
+                self.assertEqual(paths, ("/locales/zh-CN/cards.cdb",))
+                path.parent.mkdir(parents=True)
+                with closing(sqlite3.connect(path)) as db, db:
                     db.execute("CREATE TABLE datas(id)")
                     db.executemany("INSERT INTO datas VALUES (?)", [(1,)] if rev == "old" else [(1,), (2,), (3,)])
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(upstream, "checkout", fixture), \
                 patch("builtins.print") as warning:
-            upstream.report_new_cards(Path(tmp), {"YGOPRO": "old"}, {"YGOPRO": "new", "TTT": "mix"})
+            upstream.report_new_cards(Path(tmp), {"DATABASE": "old"}, {"DATABASE": "new", "TTT": "mix"})
             warning.assert_called_once_with("::warning::Review new cards outside the first TTT list: [3]")
 
     def start_patch(self, p):
@@ -146,6 +150,81 @@ class UpdateTests(unittest.TestCase):
             return f"160000 commit {lock[key]}\t{name}"
         with patch.object(upstream, "git", git):
             self.assertEqual(upstream.gitlinks("."), {k: lock[k] for k in ("SCRIPT", "CORE")})
+
+    def test_database_advances_only_for_chinese_file_changes(self):
+        lock = propose.LOCK
+        old = upstream.read_lock(lock)
+        head = "a" * 40
+        changed = False
+
+        def git(_, *args, **kwargs):
+            if args[0] == "rev-parse":
+                rev, path = args[1].split(":")
+                self.assertEqual(path, "locales/zh-CN/cards.cdb")
+                return "new" if changed and rev == head else "old"
+            key = next(k for k, (url, _) in upstream.REPOS.items() if args[-2] == url)
+            return head if key == "DATABASE" else old[key]
+
+        with patch.object(upstream, "LOCK", lock), patch.object(upstream, "git", git), \
+                patch.object(upstream, "advances", return_value=True), \
+                patch.object(upstream, "report_new_cards") as review:
+            upstream.update()
+            self.assertEqual(upstream.read_lock(lock), old)
+            review.assert_not_called()
+            changed = True
+            upstream.update()
+            self.assertEqual(upstream.read_lock(lock), dict(old, DATABASE=head))
+            review.assert_called_once()
+
+
+class CardResources(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        self.server = self.work / "ygopro"
+        self.mix = self.work / "ttt/TTT-MIX"
+        self.new = self.work / "database" / resources.DATABASE_PATH
+        for folder in (self.server / "gframe", self.server / "script", self.mix / "script",
+                       self.new.parent, self.work / "windbot/Decks"):
+            folder.mkdir(parents=True)
+        for name in ("constant", "utility", "procedure", "c1"):
+            (self.server / f"script/{name}.lua").write_text("return true")
+        (self.mix / "script/c1.lua").write_text("return true")
+        (self.server / "gframe/config.h").write_text("test")
+        (self.server / "lflist.conf").write_text("!base\n")
+        (self.mix / "lflist.conf").write_text("".join(
+            f"!{title}\n2 0\n" for title in ("2006.3.1", "2005.4.1 TCG", "2007.9.1")))
+        (self.work / "windbot/bots.json").write_text('{"windbots":[{"deck":"Chaos408"}]}')
+        for path, rows in ((self.server / "cards.cdb", [(1, 0, 2)]),
+                           (self.new, [(1, 0, 2), (2, 0, 2), (3, 0, 0x11), (4, 0, 0x4001),
+                                       (5, 1, 2), (6, 0, 0x1000011)])):
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE TABLE datas(id, alias, type)")
+                db.executemany("INSERT INTO datas VALUES (?,?,?)", rows)
+
+    def test_no_placeholder_scripts_or_database_edits(self):
+        self.assertEqual(resources.pending_cards(self.work), {2, 6})
+        (self.server / "script/c6.lua").write_text("return true")
+        resources.write_pending_cards(self.work)
+        compiled = self.server / "gframe/pending_cards.inc"
+        self.assertEqual(compiled.read_text(), "2u,\n")
+        app = self.work / "out"
+        (app / "windbot/Decks").mkdir(parents=True)
+        (app / "windbot/Decks/AI_Chaos408.ydk").write_text("1\n" * 40)
+        resources.prepare(self.work, app)
+        for folder in ("ygopro", "windbot"):
+            self.assertEqual((app / folder / "cards.cdb").read_bytes(), self.new.read_bytes())
+        (self.mix / "script/c2.lua").write_text("return true")
+        resources.write_pending_cards(self.work)
+        self.assertEqual(compiled.read_bytes(), b"")
+
+    def test_missing_script_requires_every_ttt_list_and_bot_to_exclude_card(self):
+        for limits in ({}, {2: 1}, {2: 2}):
+            with self.assertRaisesRegex(ValueError, "not forbidden"):
+                resources.check_pending({2}, {"A": {2: 0}, "B": limits}, [1])
+        with self.assertRaisesRegex(ValueError, "WindBot"):
+            resources.check_pending({2}, {"A": {2: 0}}, [2])
 
 
 class SourceLists(unittest.TestCase):
