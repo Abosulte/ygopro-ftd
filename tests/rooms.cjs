@@ -73,7 +73,7 @@ function startRoom(spec) {
   const seats = mode === 2 ? 4 : 2;
   const games = mode === 1 ? 2 : 1;
   const expected = ftd || rule < 3 ? draw : 0;
-  const options = (rule << 16) | 0x400 | (ftd ? 0x200 : 0) | (mode === 2 ? 0x20 : 0) | (ns ? 0x10 : 0);
+  const options = (rule << 16) | 0x4000 | (ftd ? 0x8000 : 0) | (mode === 2 ? 0x20 : 0) | (ns ? 0x10 : 0);
   const sockets = new Set(), ready = new Set();
   let replays, rejected = false;
   const lobby = Promise.withResolvers(), finished = Promise.withResolvers();
