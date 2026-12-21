@@ -1,4 +1,4 @@
-"""Offline checks. Never push, create or close a real pull request."""
+"""Offline checks. Push only to temporary local repositories and simulate GitHub."""
 import base64
 from contextlib import closing
 import json
@@ -29,11 +29,13 @@ class UpdateTests(unittest.TestCase):
         self.start_patch(patch.dict(os.environ, {
             "GITHUB_REPOSITORY": "sample/ftd", "BASE": "main",
             "CANDIDATE_LOCK": base64.b64encode(self.candidate).decode(),
-            "GITHUB_SHA": "b" * 40, "GITHUB_RUN_ID": "10", "GITHUB_RUN_ATTEMPT": "1"
+            "GITHUB_RUN_ID": "10", "GIT_ALLOW_PROTOCOL": "file",
+            "GIT_CONFIG_COUNT": "0", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"
         }))
         self.calls = []
         self.prs = [self.pr(1), self.pr(2), self.pr(3, author="user"),
                     self.pr(4, repo="fork/ftd"), self.pr(5, branch="manual"), self.pr(6, marker="")]
+        self.run_git = propose.run
         self.start_patch(patch.object(propose, "run", self.command))
 
     def test_windbot_listener(self):
@@ -78,16 +80,27 @@ class UpdateTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def git(self, *args):
+        return self.run_git("git", "-C", str(propose.LOCK.parent), *args)
+
+    def init_remote(self):
+        self.git("init", "-q", "-b", "main")
+        self.git("init", "-q", "--bare", "remote.git")
+        self.git("remote", "add", "origin", "remote.git")
+        self.git("add", "upstream.lock")
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+        self.git("push", "-q", "origin", "main")
+
     def pr(self, number, author="github-actions[bot]", repo="sample/ftd",
-           branch="automation/mycard-old", marker=propose.MARKER):
+           branch="automation/mycard-old", marker=propose.MARKER, tip=""):
         return {"number": number, "user": {"login": author}, "body": marker,
-                "head": {"ref": branch, "repo": {"full_name": repo}},
+                "base": {"ref": "main"}, "head": {"ref": branch, "sha": tip, "repo": {"full_name": repo}},
                 "html_url": "https://github.com/sample/ftd/pull/" + str(number)}
 
     def command(self, *args):
         self.calls.append(args)
-        if args[:2] in (("git", "ls-remote"), ("git", "rev-parse")):
-            return os.environ["GITHUB_SHA"]
+        if args[0] == "git":
+            return self.git(*args[1:])
         if args[:2] == ("gh", "api"):
             return json.dumps([self.prs])
         if args[:3] == ("gh", "pr", "create"):
@@ -95,12 +108,14 @@ class UpdateTests(unittest.TestCase):
         return ""
 
     def test_only_close_matching_prs_after_publication(self):
+        self.init_remote()
         propose.main()
         ops = [cmd[2:4] for cmd in self.calls if cmd[:2] == ("gh", "pr")]
         self.assertEqual(ops, [("create", "--base"), ("close", "1"), ("close", "2")])
         self.assertEqual(propose.LOCK.read_bytes(), self.candidate)
 
     def test_failed_creation_keeps_old_prs(self):
+        self.init_remote()
         def fail(*args):
             if args[:3] == ("gh", "pr", "create"):
                 raise RuntimeError("no write access")
@@ -108,15 +123,58 @@ class UpdateTests(unittest.TestCase):
         with patch.object(propose, "run", fail), self.assertRaises(RuntimeError):
             propose.main()
         self.assertFalse(any("close" in cmd for cmd in self.calls))
+        self.git("switch", "-q", "main")
+        self.calls.clear()
+        os.environ["GITHUB_RUN_ATTEMPT"] = "2"
+        propose.main()
+        self.assertFalse(any("push" in cmd for cmd in self.calls))
+        create = next(cmd for cmd in self.calls if cmd[:3] == ("gh", "pr", "create"))
+        self.assertEqual(create[create.index("--head") + 1], "bot/mycard")
 
     def test_repeated_candidate_reuses_current_pr(self):
+        self.init_remote()
         propose.main()
-        branch = next(cmd[-1] for cmd in self.calls if cmd[:2] == ("git", "switch"))
-        self.prs = [self.pr(7, branch=branch)]
+        body = next(cmd[-1] for cmd in self.calls if cmd[:3] == ("gh", "pr", "create"))
+        tip = self.git("rev-parse", "HEAD")
+        self.prs = [self.pr(7, branch=propose.BRANCH, marker=body, tip=tip)]
+        self.git("switch", "-q", "main")
         self.calls.clear()
-        propose.LOCK.write_bytes(upstream.LOCK.read_bytes())
         propose.main()
-        self.assertFalse(any(cmd[:2] == ("gh", "pr") or "push" in cmd for cmd in self.calls))
+        self.assertFalse(any(cmd[:2] == ("gh", "pr") or "push" in cmd or "PATCH" in cmd for cmd in self.calls))
+
+        propose.LOCK.write_bytes(upstream.LOCK.read_bytes())
+        os.environ["CANDIDATE_LOCK"] = base64.b64encode(self.candidate.replace(b"a"*40, b"c"*40)).decode()
+        propose.main()
+        push = next(cmd for cmd in self.calls if "push" in cmd)
+        self.assertIn("--force-with-lease=refs/heads/bot/mycard:" + tip, push)
+        update = next(cmd for cmd in self.calls if "PATCH" in cmd)
+        self.assertIn("repos/sample/ftd/pulls/7", update)
+        self.assertIn("c"*40, update[-1])
+        self.assertFalse(any(cmd[:2] == ("gh", "pr") for cmd in self.calls))
+        self.assertEqual(len(self.git("ls-remote", "--heads", "origin").splitlines()), 2)
+
+    def test_retry_repairs_stale_pr_body_without_pushing(self):
+        self.init_remote()
+        propose.main()
+        tip = self.git("rev-parse", "HEAD")
+        self.prs = [self.pr(7, branch=propose.BRANCH, tip=tip)]
+        self.git("switch", "-q", "main")
+        self.calls.clear()
+        propose.main()
+        self.assertFalse(any("push" in cmd or cmd[:2] == ("gh", "pr") for cmd in self.calls))
+        update = next(cmd for cmd in self.calls if "PATCH" in cmd)
+        self.assertIn(tip, update[-1])
+
+    def test_protect_unexpected_branch_and_manual_pr(self):
+        self.init_remote()
+        self.git("push", "-q", "origin", "main:refs/heads/bot/mycard")
+        with self.assertRaisesRegex(SystemExit, "Unexpected commit"):
+            propose.main()
+        propose.LOCK.write_bytes(upstream.LOCK.read_bytes())
+        self.prs = [self.pr(7, branch=propose.BRANCH, author="user", tip=self.git("rev-parse", "main"))]
+        with self.assertRaisesRegex(SystemExit, "Unexpected pull request"):
+            propose.main()
+        self.assertFalse(any("push" in cmd or "PATCH" in cmd or "close" in cmd for cmd in self.calls))
 
     def test_unexpected_lock_rejected_before_git(self):
         os.environ["CANDIDATE_LOCK"] = base64.b64encode(self.candidate + b"EXTRA=invalid\n").decode()
