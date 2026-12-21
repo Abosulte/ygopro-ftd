@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "upstream.lock"
@@ -168,6 +169,20 @@ def verify_sources(server):
                          f"only CMake: {sorted(cmake - cpp)}")
 
 
+def needs_windbot_patch(repo):
+    if not (repo / "Server.cs").exists():
+        # Legacy Program.cs is CRLF in Git, while the patch uses LF.
+        program = repo / "Program.cs"
+        program.write_bytes(program.read_bytes().replace(b"\r\n", b"\n"))
+        return True
+    address = ET.parse(repo / "App.config").find("./appSettings/add[@key='ServerAddress']")
+    if (address is None or address.get("value") != "127.0.0.1" or
+            '"http://" + Config.ServerAddress + ":" + Config.ServerPort' not in
+            (repo / "Server.cs").read_text(encoding="utf-8")):
+        raise ValueError("Review WindBot HTTP listener: expected loopback ServerAddress")
+    return False
+
+
 def fetch(work):
     locks = read_lock(LOCK)
     server = work / "ygopro"
@@ -181,11 +196,10 @@ def fetch(work):
     checkout(work / "windbot", "WINDBOT", locks["WINDBOT"])
     checkout(work / "ttt", "TTT", locks["TTT"], "/TTT-MIX/script/", "/TTT-MIX/lflist.conf")
 
-    # Program.cs is CRLF in Git. Keep the reviewable patch LF on all platforms.
-    program = work / "windbot/Program.cs"
-    program.write_bytes(program.read_bytes().replace(b"\r\n", b"\n"))
     for key, repo in (("srvpro", work / "srvpro"), ("ygopro", server),
                       ("core", server / "ocgcore"), ("windbot", work / "windbot")):
+        if key == "windbot" and not needs_windbot_patch(repo):
+            continue
         patch = str(ROOT / "patches" / (key + ".patch"))
         git(repo, "apply", "--check", patch)
         git(repo, "apply", patch)

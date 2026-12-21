@@ -157,7 +157,7 @@ cat .native/mycard/config/admin_user.json
 
 ### 远程 WindBot
 
-内置 WindBot 监听回环地址。使用独立 WindBot 时，向机器人传入 `ServerBind=<私网地址>`、`ServerPort=<端口>`，设置 srvpro 的 `modules.windbot.spawn=false`、`server_ip`、`port` 及机器人可达的 `my_ip`。远程端口由 `modules.windbot.port` 管理。请通过私网和防火墙限制访问。
+内置 WindBot 监听回环地址。使用独立 WindBot 时，向机器人传入 `ServerAddress=<私网地址>`（使用旧版 `windbot.patch` 时为 `ServerBind=<私网地址>`）、`ServerPort=<端口>`，设置 srvpro 的 `modules.windbot.spawn=false`、`server_ip`、`port` 及机器人可达的 `my_ip`。远程端口由 `modules.windbot.port` 管理。请通过私网和防火墙限制访问。
 
 ## 升级和回退
 

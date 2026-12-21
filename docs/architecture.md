@@ -59,7 +59,7 @@ srvpro/
     └── 408.json                   默认使用上游 Chaos408 牌组
 ```
 
-`DataManager::ScriptReaderEx` 在基础脚本之前查找 `expansions/script/`。`DeckManager::LoadLFList` 和 srvpro 的 `loadLFList` 都先读扩展表，再读基础表。没有覆盖原始资源、拼接表文件或安装额外 CDB。原表顺序会随上游提交改变，`LF4` 指第一张原表。WindBot 使用 [windbot.patch](../patches/windbot.patch) 将其 HTTP 服务限制在本机，`AI` 的默认抽选限定为 Chaos408，保留上游完整 `bots.json` 供修改配置时使用。
+`DataManager::ScriptReaderEx` 在基础脚本之前查找 `expansions/script/`。`DeckManager::LoadLFList` 和 srvpro 的 `loadLFList` 都先读扩展表，再读基础表。没有覆盖原始资源、拼接表文件或安装额外 CDB。原表顺序会随上游提交改变，`LF4` 指第一张原表。旧版 WindBot 使用 [windbot.patch](../patches/windbot.patch) 将 HTTP 服务限制在本机。新版使用原生 `ServerAddress`，构建时检查默认配置和监听代码。`AI` 的默认抽选限定为 Chaos408，保留上游完整 `bots.json` 供修改配置时使用。
 
 FTD 与 2Pick 各自包含同版 [CMake 引擎配置](../native/engine.cmake)、[兼容性检查](../native/deps.sh)及[编译脚本](../native/engine.sh)。独立检出任一仓库即可构建。源文件范围与上游无 ZIP 服务端一致，Linux x86-64 保持 SSE2 基线。FTD 的顶层 [CMakeLists.txt](../CMakeLists.txt) 额外定义无界面回放工具 `check-core`。
 

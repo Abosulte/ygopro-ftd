@@ -36,6 +36,25 @@ class UpdateTests(unittest.TestCase):
                     self.pr(4, repo="fork/ftd"), self.pr(5, branch="manual"), self.pr(6, marker="")]
         self.start_patch(patch.object(propose, "run", self.command))
 
+    def test_windbot_listener(self):
+        repo = propose.LOCK.parent
+        program = repo / "Program.cs"
+        program.write_bytes(b"legacy\r\n")
+        self.assertTrue(upstream.needs_windbot_patch(repo))
+        self.assertEqual(program.read_bytes(), b"legacy\n")
+        server = repo / "Server.cs"
+        server.write_text('string prefix = "http://" + Config.ServerAddress + ":" + Config.ServerPort + "/";')
+        config = repo / "App.config"
+        xml = '<configuration><appSettings><add key="ServerAddress" value="{}"/></appSettings></configuration>'
+        config.write_text(xml.format("+"))
+        with self.assertRaisesRegex(ValueError, "loopback"):
+            upstream.needs_windbot_patch(repo)
+        config.write_text(xml.format("127.0.0.1"))
+        self.assertFalse(upstream.needs_windbot_patch(repo))
+        server.write_text('string prefix = "http://+:2399/";')
+        with self.assertRaisesRegex(ValueError, "loopback"):
+            upstream.needs_windbot_patch(repo)
+
     def test_review_new_cards_against_first_list_only(self):
         def fixture(folder, key, rev, *paths):
             folder.mkdir()
