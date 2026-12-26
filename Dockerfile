@@ -17,6 +17,7 @@ FROM ${DEBIAN}
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates python3 libstdc++6 \
     mono-runtime libmono-system-web4.0-cil libmono-system-data4.0-cil \
+    libmono-system-web-extensions4.0-cil \
     libmono-system-runtime-serialization4.0-cil libmono-system-transactions4.0-cil \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --user-group --create-home --uid 10001 duel \
