@@ -73,7 +73,8 @@ def main():
     else:
         changes = "\n".join(f"| {k} | {old[k]} | {new[k]} |" for k in old if old[k] != new[k])
         link = f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-        body = (f"{MARKER}\n{stamp}\n本次更新以默认分支为基准，包含尚未合并的上游变化。"
+        body = (f"{MARKER}\n{stamp}\n推荐使用 **Squash and merge**（压缩合并），将本次版本锁更新保留为一条提交，方便回滚。\n\n"
+                "本次更新以默认分支为基准，包含尚未合并的上游变化。"
                 f"[构建和联调记录]({link})覆盖补丁应用、脚本初始化、抽卡、重连和录像回放。"
                 "请审查提交、禁限表及客户端兼容性后手动合并。\n\n"
                 "| 组件 | 原提交 | 候选提交 |\n|---|---|---|\n" + changes)
