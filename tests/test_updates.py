@@ -109,7 +109,10 @@ class UpdateTests(unittest.TestCase):
 
     def test_only_close_matching_prs_after_publication(self):
         self.init_remote()
-        propose.main()
+        output = propose.LOCK.with_name("output")
+        with patch.dict(os.environ, GITHUB_OUTPUT=str(output)):
+            propose.main()
+        self.assertEqual(output.read_text(), "url=https://github.com/sample/ftd/pull/7\n")
         ops = [cmd[2:4] for cmd in self.calls if cmd[:2] == ("gh", "pr")]
         self.assertEqual(ops, [("create", "--base"), ("close", "1"), ("close", "2")])
         self.assertEqual(propose.LOCK.read_bytes(), self.candidate)
@@ -188,6 +191,7 @@ class UpdateTests(unittest.TestCase):
         def branch_head(_, *args, **kwargs):
             url = args[-2]
             key = next(k for k, (source, _) in upstream.REPOS.items() if source == url)
+            self.assertNotIn(key, upstream.LINKS)
             return ("a" * 40 if key == "SRVPRO" else old[key]) + "\t" + args[-1]
         with patch.object(upstream, "LOCK", lock), patch.object(upstream, "git", branch_head), \
                 patch.object(upstream, "advances", return_value=False) as check:

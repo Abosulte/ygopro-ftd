@@ -85,6 +85,9 @@ def main():
             url = run("gh", "pr", "create", "--base", base, "--head", BRANCH,
                       "--title", "更新 mycard 与 TTT-MIX 合服依赖", "--body", body)
     print(url)
+    if "GITHUB_OUTPUT" in os.environ:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print(f"url={url}", file=output)
     # A failed build, push or creation must leave the last review open.
     for pr in previous:
         run("gh", "pr", "close", str(pr["number"]), "--comment", f"已由 {url} 汇总替代。")

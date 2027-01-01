@@ -1,0 +1,36 @@
+--- a/ygopro-server.coffee
++++ b/ygopro-server.coffee
+@@ -658,10 +658,10 @@
+       key: await fs.promises.readFile(settings.modules.http.ssl.key)
+     https_server = https.createServer(httpsOptions, httpRequestListener)
+-    https_server.listen settings.modules.http.ssl.port
++    https_server.listen settings.modules.http.ssl.port, settings.modules.http.bind
+     main_http_server = https_server
+   
+   if settings.modules.http.websocket_roomlist and roomlist
+     roomlist.init main_http_server, ROOM_all
+-  http_server.listen settings.modules.http.port
++  http_server.listen settings.modules.http.port, settings.modules.http.bind
+ 
+   if settings.modules.neos.enabled
+@@ -1355,6 +1355,11 @@
+   return true
+ 
++# Register before listen(). The room name itself stays untouched.
++extra_mode_list.push (rule) ->
++  @first_turn_draw = rule.split('#', 1)[0].split(/[,，]/).includes('FTD')
++
+ global.rawSpawn = (param) ->
+-  spawn './ygopro', param, {cwd: 'ygopro'}
++  env = Object.assign({}, process.env, {SRVPRO_ROOM_FTD: if @first_turn_draw then '1' else '0'})
++  spawn './ygopro', param, {cwd: 'ygopro', env}
+ 
+ class Room
+@@ -1677,7 +1682,4 @@
+     @recorder_buffers = []
+     @players = []
+-    @watcher.destroy() if @watcher
+-    @recorder.destroy() if @recorder
+-    @deleted = true
+     index = _.indexOf(ROOM_all, this)
+     if settings.modules.reconnect.enabled

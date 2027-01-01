@@ -21,21 +21,6 @@
      log.info "server started", settings.port
      return
  
-@@ -657,12 +661,12 @@
-       cert: await fs.promises.readFile(settings.modules.http.ssl.cert)
-       key: await fs.promises.readFile(settings.modules.http.ssl.key)
-     https_server = https.createServer(httpsOptions, httpRequestListener)
--    https_server.listen settings.modules.http.ssl.port
-+    https_server.listen settings.modules.http.ssl.port, settings.modules.http.bind
-     main_http_server = https_server
-   
-   if settings.modules.http.websocket_roomlist and roomlist
-     roomlist.init main_http_server, ROOM_all
--  http_server.listen settings.modules.http.port
-+  http_server.listen settings.modules.http.port, settings.modules.http.bind
- 
-   if settings.modules.neos.enabled
-     ws = require 'ws'
 @@ -673,7 +677,7 @@
        neosHttpServer = http.createServer()
      neosWsServer = new ws.WebSocketServer({server: neosHttpServer})
@@ -102,22 +87,7 @@
      log.info 'BAD IP', client.ip
      if counted
        ROOM_connected_ip[client.ip]--
-@@ -1354,8 +1383,13 @@
-     await ygopro.helper.send(sk, buffer)
-   return true
- 
-+# Register before listen(). The room name itself stays untouched.
-+extra_mode_list.push (rule) ->
-+  @first_turn_draw = rule.split('#', 1)[0].split(/[,，]/).includes('FTD')
-+
- global.rawSpawn = (param) ->
--  spawn './ygopro', param, {cwd: 'ygopro'}
-+  env = Object.assign({}, process.env, {SRVPRO_ROOM_FTD: if @first_turn_draw then '1' else '0'})
-+  spawn './ygopro', param, {cwd: 'ygopro', env}
- 
- class Room
-   constructor: (name, @hostinfo) ->
-@@ -1664,21 +1698,22 @@
+@@ -1664,14 +1698,18 @@
        replay_id = @cloud_replay_id
        if @has_ygopro_error
          log_rep_id = true
@@ -138,13 +108,6 @@
 +    spectatorRelay.drain(this, saveReplay)
      @watcher_buffers = []
      @recorder_buffers = []
-     @players = []
--    @watcher.destroy() if @watcher
--    @recorder.destroy() if @recorder
--    @deleted = true
-     index = _.indexOf(ROOM_all, this)
-     if settings.modules.reconnect.enabled
-       ROOM_clear_disconnect(index)
 @@ -1957,8 +1992,9 @@
          @watchers.push client
          mycardSpectatorReplay.observe(client, @name) if mycardSpectatorReplayEnabled()

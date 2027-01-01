@@ -55,7 +55,13 @@ fi
     npm run build
     node --check ygopro-server.js
     node "$root/tests/stream.cjs" YGOProMessages.js
-    node --test ./*.test.js
+    # The optional Rust helper is not shipped with this server.
+    (
+        if [[ -z ${SPAWN_HELPER_BIN:-} && ! -x spawn-helper/target/release/spawn-helper ]]; then
+            GLOBIGNORE='./spawn-helper.test.js:./spawn-room.test.js'
+        fi
+        node --test ./*.test.js
+    )
     # Use the same patched lock for build and production. Never re-resolve at deployment.
     cp package.json package-lock.json "$app/"
     cp ./*.js "$app/"

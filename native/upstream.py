@@ -130,15 +130,14 @@ def update():
     with tempfile.TemporaryDirectory() as temp:
         server = Path(temp) / "server"
         for key, (url, branch) in REPOS.items():
+            if key in LINKS:  # Only the server gitlinks select the core and scripts.
+                continue
             head = sha(git(temp, "ls-remote", "--exit-code", url, "refs/heads/" + branch,
                            remote=True).split()[0])
-            if key in LINKS:
-                print(f"{key} branch {head}, server gitlink {locks[key]}")
-                continue
             if head == locks[key]:
                 continue
             if not advances(Path(temp) / key, url, branch, locks[key], head):
-                print(f"{key} GitHub head {head} does not descend from {locks[key]}; keeping pin")
+                print(f"::warning::{key} GitHub head {head} does not descend from {locks[key]}; keeping pin")
                 continue
             if key == "TTT":
                 def resources(rev):
@@ -200,10 +199,13 @@ def fetch(work):
                       ("core", server / "ocgcore"), ("windbot", work / "windbot")):
         if key == "windbot" and not needs_windbot_patch(repo):
             continue
-        patch = str(ROOT / "patches" / (key + ".patch"))
-        git(repo, "apply", "--check", patch)
-        git(repo, "apply", patch)
-        print(f"Applied {key}.patch to {locks[key.upper()]}")
+        patches = [ROOT / "patches" / (key + ".patch")]
+        if key == "srvpro":
+            layout = "worker" if (repo / "https-worker-thread.coffee").is_file() else "legacy"
+            patches.append(ROOT / "patches" / f"srvpro-{layout}.patch")
+        print(f"Checking {', '.join(p.name for p in patches)} against {locks[key.upper()]}", flush=True)
+        git(repo, "apply", "--check", *patches)
+        git(repo, "apply", *patches)
     definitions = (server / "ocgcore/common.h").read_text()
     for bit, expected in (("8000", "DUEL_FIRST_TURN_DRAW"),
                           ("4000", "DUEL_DISABLE_EXTRA_MONSTER_ZONES")):

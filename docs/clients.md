@@ -38,7 +38,7 @@ MDPro3 的规则包可与已有的 `TTT-MIX.ypk` 并存。回放旧版录像时�
 
 回放还需要与录像配套的 `cards.cdb`、基础脚本和 TTT-MIX 扩展脚本，可从合服部署的资源目录取得。经典 YGOPro 将录像放入 `replay/`。独立内核要求宿主把完整的录像选项传给 `start_duel`。
 
-三个项目每六小时检查一次上游。有变化时创建或更新一个同步 PR，人工审核后用 **Create a merge commit** 合并到 `ftd`，保留原始提交历史。`master` 跟进已审核的上游原始提交，`ftd` 保留补丁。构建成功后自动发布，定时检查本身不出包。
+三个项目每天按北京时间错峰检查上游，mycard 内核 02:29、nanahira 内核 03:37、经典客户端 04:43。每次检查可在 Actions 摘要中查看同步和镜像结果。有变化时创建或更新一个同步 PR，人工审核后用 **Create a merge commit** 合并到 `ftd`，保留原始提交历史。`master` 跟进已审核的上游原始提交，`ftd` 保留补丁。构建成功后自动发布，定时检查本身不出包。
 
 经典客户端跟随 [Fluorohydride/ygopro](https://github.com/Fluorohydride/ygopro/tree/master)，并检查配套核心、回放补丁和脚本。mycard 内核跟随[合服版本锁](https://github.com/Abosulte/ygopro-ftd/blob/main/upstream.lock) 的 `CORE`，nanahira 内核跟随 [purerosefallen/ygopro-core](https://github.com/purerosefallen/ygopro-core/tree/master) 的 `master`。
 
